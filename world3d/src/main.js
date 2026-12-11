@@ -375,7 +375,7 @@ function updateHUD() {
   else if (B.brainState.online === false) driven = "rules (LFM3 is not loaded yet)";
   else if (B.brainState.busy) driven = "LFM3-1.7B — thinking…";
   else if (agent.decidedBy && agent.decidedBy !== "LFM3") driven = agent.decidedBy;
-  else driven = `LFM3-1.7B live ${B.brainState.kind === "browser" ? "in this browser" : "on the server"}${B.brainState.lastMs ? ` (last answer ${(B.brainState.lastMs / 1000).toFixed(1)} s)` : ""}`;
+  else driven = `${B.MODEL.name} live ${B.brainState.kind === "browser" ? "in this browser" : "on the server"}${B.brainState.lastMs ? ` (last answer ${(B.brainState.lastMs / 1000).toFixed(1)} s)` : ""}`;
   $("drivenby").textContent = driven;
   $("act").textContent = reflecting ? "Reflecting on its last life…" :
     `${agent.action}${agent.goal ? " · goal: " + agent.goal : ""}${lastDecisionNote ? " · last model reply was unusable" : ""}`;
@@ -419,11 +419,11 @@ $("loadgo").addEventListener("click", async () => {
   $("loadgo").disabled = true;
   $("loadmsg2").textContent = "Starting…";
   try {
-    await B.loadInBrowser((l, t) => { $("loadmsg2").textContent = `Downloading LFM3-1.7B: ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB`; });
+    await B.loadInBrowser((l, t) => { $("loadmsg2").textContent = `Downloading ${B.MODEL.name}: ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB`; });
     $("loadbox").style.display = "none";
     brainMode = "model";
     [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "model"));
-    banner("LFM3-1.7B is running in this browser. It is now Jiva's mind.", 4000);
+    banner(`${B.MODEL.name} is running in this browser. It is now Jiva's mind.`, 4000);
   } catch (e) {
     $("loadmsg2").textContent = "Could not load the model here: " + (e.message || e) + ". Rules keep driving Jiva.";
     brainMode = "rules";
@@ -453,7 +453,7 @@ async function askJiva(q) {
   try {
     const a = await B.ask(world, mem, agent, simT, q);
     box.querySelector(".a").className = "a";
-    box.querySelector(".a").innerHTML = `${esc(a || "(empty reply)")} <span class="mut">· LFM3-1.7B, ${((performance.now() - t0) / 1000).toFixed(1)} s</span>`;
+    box.querySelector(".a").innerHTML = `${esc(a || "(empty reply)")} <span class="mut">· ${B.MODEL.name}, ${((performance.now() - t0) / 1000).toFixed(1)} s</span>`;
   } catch (e) {
     box.querySelector(".a").textContent = "No answer: " + e.message;
   }

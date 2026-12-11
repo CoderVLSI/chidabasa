@@ -8,7 +8,13 @@
 import { senses, isNight, timeOfDay, GOALS } from "./sim.js";
 
 const ENDPOINT = "v1/chat/completions";
-export const MODEL = { repo: "LiquidAI/LFM3-1.7B-GGUF", file: "LFM3-1.7B-Q4_K_M.gguf", sizeGB: 1.1 };
+export const MODEL = { repo: "LiquidAI/LFM3-1.7B-GGUF", file: "LFM3-1.7B-Q4_K_M.gguf", sizeGB: 1.1, name: "LFM3-1.7B" };
+// For testing on small devices only: ?model=OWNER/REPO/FILE.gguf loads another Liquid AI GGUF instead.
+try {
+  const m = new URLSearchParams(location.search).get("model");
+  const parts = m && m.match(/^(LiquidAI\/[\w.\-]+)\/([\w.\-]+\.gguf)$/);
+  if (parts) { MODEL.repo = parts[1]; MODEL.file = parts[2]; MODEL.name = parts[2].replace(/-Q\w+\.gguf$/, ""); }
+} catch { /* not in a browser */ }
 const WLLAMA = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js";
 const WLLAMA_WASM = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm";
 let wllama = null;
