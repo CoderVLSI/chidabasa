@@ -81,11 +81,22 @@ const nearJiva = (dx, dy, dz, t, extra = "") => `(() => {
   C.controls.update();
 })()`;
 
+// pick the fire and camera side with the fewest trees in the way
 const nearFire = (t) => `(() => {
   const C = window.__chida; C.setCam("free"); C.setTime(${t}); C.setSpeed(0);
-  const f = C.world.fires[0], y = C.height(f.x, f.z);
+  let best = null;
+  const segDist = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz;
+    const k = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l)); return Math.hypot(px - ax - k * dx, pz - az - k * dz); };
+  for (const f of C.world.fires) for (let a = 0; a < 8; a++) {
+    const cx = f.x + Math.cos(a * 0.785) * 7, cz = f.z + Math.sin(a * 0.785) * 7;
+    let clear = 99;
+    for (const tr of C.world.trees) { if (Math.abs(tr.x - f.x) > 12 || Math.abs(tr.z - f.z) > 12) continue;
+      clear = Math.min(clear, segDist(tr.x, tr.z, f.x, f.z, cx, cz) - 1.8 * tr.s); }
+    if (!best || clear > best.clear) best = { f, cx, cz, clear };
+  }
+  const { f, cx, cz } = best, y = C.height(f.x, f.z);
   C.controls.target.set(f.x, y + 1, f.z);
-  C.camera.position.set(f.x + 5, y + 6.5, f.z + 5);
+  C.camera.position.set(cx, y + 3.5, cz);
   C.controls.update();
 })()`;
 

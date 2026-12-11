@@ -389,7 +389,7 @@ function tuftGeometry() {
     const col = new Float32Array(nb.attributes.position.count * 3);
     for (let i = 0; i < nb.attributes.position.count; i++) {
       const y = nb.attributes.position.getY(i) / h, kk = 0.45 + 0.55 * y;
-      col.set([0.27 * kk, 0.5 * kk, 0.16 * kk], i * 3);
+      col.set([0.2 * kk, 0.38 * kk, 0.12 * kk], i * 3);
     }
     nb.setAttribute("color", new THREE.BufferAttribute(col, 3));
     blades.push(nb);
@@ -432,7 +432,7 @@ export function makeNature(scene, world) {
     }
     const grassMat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 0.05, 0.12);
     instanced(scene, tuftGeometry(), grassMat, spots, (p, o) => { o.position.set(p.x, p.h - 0.03, p.z); o.scale.set(p.s, p.s * (0.8 + hash2(p.x, p.z) * 0.6), p.s); o.rotation.set(0, p.r, 0); },
-      { shadow: false, colors: (p, c) => { const a = fbm2(p.x * 0.02, p.z * 0.02), b = hash2(p.x, p.z); c.setRGB(0.8 + 0.35 * a, 0.85 + 0.2 * b, 0.75 + 0.15 * a); } });
+      { shadow: false, colors: (p, c) => { const a = fbm2(p.x * 0.02, p.z * 0.02), b = hash2(p.x, p.z); c.setRGB(0.75 + 0.25 * a, 0.8 + 0.2 * b, 0.7 + 0.15 * a); } });
     const petal = mergeGeometries([
       tint(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 3).translate(0, 0.175, 0), 0x3e7a2a),
       tint(new THREE.IcosahedronGeometry(0.07, 0).scale(1, 0.45, 1).translate(0, 0.37, 0), 0xffffff),
@@ -619,7 +619,8 @@ export function makeHuman(scene, { skin = 0xc68a5a, shirt = 0xf0e6d2, pants = 0x
   const root = new THREE.Group();             // placed on the ground by the caller
   const body = joint(root, 0, 0, 0);          // tilts and drops for lying down / falling in a well
   const hips = joint(body, 0, 0.96, 0);
-  hips.add(mesh(new THREE.SphereGeometry(0.17, 16, 12).scale(1.05, 0.75, 0.75), mPants, 0, 0.02, 0));
+  hips.add(mesh(new THREE.SphereGeometry(0.155, 16, 12).scale(1.05, 0.7, 0.66), mPants, 0, 0.02, -0.005));
+  hips.add(mesh(new THREE.TorusGeometry(0.15, 0.022, 6, 24).rotateX(Math.PI / 2).scale(1, 1, 0.7), M(0x3a2a1e, 0.6), 0, 0.075, 0)); // belt
 
   // torso: a lathe profile from waist to shoulders, slightly flattened front to back
   const spine = joint(hips, 0, 0.06, 0);

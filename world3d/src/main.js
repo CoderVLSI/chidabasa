@@ -61,7 +61,7 @@ const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xf
 // ------------------------------------------------------------------ Jiva
 const makeHuman = colors => L.makeHuman(scene, colors);
 const animateHuman = L.animateHuman;
-const jiva = makeHuman({ skin: 0xb9805a, shirt: 0xf1e9d8, pants: 0x34507a, hair: 0x1c130d, shoes: 0x5a3d28, scarf: 0xd98b2b });
+const jiva = makeHuman({ skin: 0xb9805a, shirt: 0xd9cdb4, pants: 0x34507a, hair: 0x1c130d, shoes: 0x5a3d28, scarf: 0xd98b2b });
 const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.85, 40).rotateX(-Math.PI / 2),
   new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.7, depthWrite: false }));
 scene.add(ring);
@@ -78,7 +78,7 @@ async function buildReplay() {
   const base = top + 0.4;
   const g = new THREE.Group();
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(n * cell + 1, 8, n * cell + 1),
-    new THREE.MeshStandardMaterial({ color: 0xbfb6a6, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ color: 0xb59f7c, roughness: 1 }));
   plinth.position.set(ox + (n * cell) / 2 - cell / 2, base - 4, oz + (n * cell) / 2 - cell / 2);
   plinth.receiveShadow = true; plinth.castShadow = true;
   g.add(plinth);
