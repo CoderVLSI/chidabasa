@@ -373,7 +373,7 @@ function updateHUD() {
   if (brainMode === "rules") driven = "hand-written rules + memory (no language model)";
   else if (B.brainState.loading) driven = "rules, while LFM3 downloads into this browser";
   else if (B.brainState.online === false) driven = "rules (LFM3 is not loaded yet)";
-  else if (B.brainState.busy) driven = "LFM3-1.7B — thinking…";
+  else if (B.brainState.busy) driven = `${B.MODEL.name}, thinking…`;
   else if (agent.decidedBy && agent.decidedBy !== "LFM3") driven = agent.decidedBy;
   else driven = `${B.MODEL.name} live ${B.brainState.kind === "browser" ? "in this browser" : "on the server"}${B.brainState.lastMs ? ` (last answer ${(B.brainState.lastMs / 1000).toFixed(1)} s)` : ""}`;
   $("drivenby").textContent = driven;
