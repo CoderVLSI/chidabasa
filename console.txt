@@ -1,0 +1,14 @@
+[pc] error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+[pc] ready in 2.1 s, quality high, no3d false
+[pc] 01-jiva-closeup-morning.png: centre 125,168,143 | top 123,145,138 | middle 101,160,116 | bottom 79,143,87 | near-black 0% | colours 1718 | 1 frames/s (software)
+[pc] 02-jiva-walking-noon.png: centre 121,183,143 | top 148,161,160 | middle 133,191,147 | bottom 110,168,118 | near-black 0% | colours 1341 | 0.5 frames/s (software)
+[pc] 03-valley-wide-noon.png: centre 143,194,148 | top 103,138,118 | middle 121,180,143 | bottom 108,163,124 | near-black 0% | colours 1931 | 0.5 frames/s (software)
+[pc] 04-golden-hour.png: centre 56,111,65 | top 90,108,101 | middle 50,103,59 | bottom 40,100,45 | near-black 0% | colours 1525 | 0.5 frames/s (software)
+[pc] 05-sunset.png: centre 40,59,41 | top 53,62,64 | middle 16,35,15 | bottom 11,31,12 | near-black 9% | colours 1067 | 0.5 frames/s (software)
+[pc] 06-fire-at-night.png: centre 185,149,75 | top 23,30,27 | middle 72,66,25 | bottom 57,52,22 | near-black 10% | colours 1978 | 1 frames/s (software)
+[pc] 07-night-valley.png: centre 56,73,60 | top 15,22,23 | middle 20,33,23 | bottom 9,22,14 | near-black 23% | colours 873 | 0.5 frames/s (software)
+[pc] 08-replay-plaza.png: centre 170,195,182 | top 95,134,111 | middle 125,180,155 | bottom 102,160,118 | near-black 0% | colours 1944 | 0.5 frames/s (software)
+[pc] 09-with-panels.png: centre 132,171,141 | top 88,127,104 | middle 102,144,114 | bottom 43,61,55 | near-black 0% | colours 2040 | 0.5 frames/s (software)
+[phone] error: Failed to load resource: the server responded with a status of 503 (Service Unavailable)
+[phone] ready in 1.2 s, quality low, no3d false
+[phone] 10-phone-low-quality.png: centre 64,79,52 | top 78,93,79 | middle 64,95,47 | bottom 62,121,39 | near-black 3% | colours 827 | 1.5 frames/s (software)
