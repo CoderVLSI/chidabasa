@@ -28,6 +28,7 @@ type ghAsset struct {
 }
 type ghRelease struct {
 	Tag    string    `json:"tag_name"`
+	Draft  bool      `json:"draft"`
 	Assets []ghAsset `json:"assets"`
 }
 
@@ -45,7 +46,9 @@ func findOrInstallLlama(ctx context.Context, dir, backend string) (string, error
 		return p, nil
 	}
 	fmt.Println("\nGetting llama.cpp (the program that runs the model) from its official GitHub releases…")
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest", nil)
+	// The newest release that has a build for this computer. (Some releases carry no programs,
+	// only a version note, so "latest" alone is not enough.)
+	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30", nil)
 	req.Header.Set("User-Agent", "chidabasa-launcher")
 	req.Header.Set("Accept", "application/vnd.github+json")
 	r, err := http.DefaultClient.Do(req)
@@ -56,14 +59,11 @@ func findOrInstallLlama(ctx context.Context, dir, backend string) (string, error
 	if r.StatusCode != 200 {
 		return "", fmt.Errorf("GitHub answered %s", r.Status)
 	}
-	var rel ghRelease
-	if err := json.NewDecoder(r.Body).Decode(&rel); err != nil {
+	var rels []ghRelease
+	if err := json.NewDecoder(r.Body).Decode(&rels); err != nil {
 		return "", err
 	}
-	if b := buildNumber(rel.Tag); b > 0 && b < minLlamaBuild {
-		return "", fmt.Errorf("latest llama.cpp is %s, older than b%d which LFM3 needs", rel.Tag, minLlamaBuild)
-	}
-	picks, err := pickAssets(rel.Assets, runtime.GOOS, runtime.GOARCH, backend)
+	rel, picks, err := pickRelease(rels, runtime.GOOS, runtime.GOARCH, backend)
 	if err != nil {
 		return "", err
 	}
@@ -90,6 +90,26 @@ func findOrInstallLlama(ctx context.Context, dir, backend string) (string, error
 	}
 	// DLLs (Windows) and .so files sit next to llama-server in the release, so run it from there.
 	return p, nil
+}
+
+// pickRelease returns the newest release with a suitable build, skipping drafts and builds
+// older than LFM3 needs.
+func pickRelease(rels []ghRelease, goos, goarch, backend string) (ghRelease, []ghAsset, error) {
+	var lastErr error = errors.New("no llama.cpp release found")
+	for _, rel := range rels {
+		if rel.Draft {
+			continue
+		}
+		if b := buildNumber(rel.Tag); b > 0 && b < minLlamaBuild {
+			continue
+		}
+		picks, err := pickAssets(rel.Assets, goos, goarch, backend)
+		if err == nil {
+			return rel, picks, nil
+		}
+		lastErr = err
+	}
+	return ghRelease{}, nil, lastErr
 }
 
 func buildNumber(tag string) int {

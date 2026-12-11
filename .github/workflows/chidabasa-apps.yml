@@ -48,7 +48,7 @@ jobs:
       - name: List the llama.cpp release files
         shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
-        run: gh api repos/ggml-org/llama.cpp/releases/latest --jq '.tag_name, .name, (.assets[].name)'
+        run: gh api 'repos/ggml-org/llama.cpp/releases?per_page=8' --jq '.[] | "\(.tag_name) draft=\(.draft) pre=\(.prerelease) assets=\(.assets|length) \([.assets[].name | select(test("win"))] | join(" "))"'
       - name: Check llama.cpp downloads and runs on Windows (Vulkan build)
         shell: bash
         run: apps/desktop/dist/Chidabasa.exe --check-llama --data "$RUNNER_TEMP/cd"
@@ -82,7 +82,8 @@ jobs:
       - name: Get the latest llama.cpp release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          TAG=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq .tag_name)
+          # newest release that carries programs (some carry only a version note)
+          TAG=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=30' --jq '[.[] | select(.draft | not) | select((.assets | length) > 5)][0].tag_name')
           echo "llama.cpp $TAG"
           case "$TAG" in b*) [ "${TAG#b}" -ge 11960 ] || { echo "LFM3 needs b11960 or newer"; exit 1; };; esac
           git clone --depth 1 --branch "$TAG" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"

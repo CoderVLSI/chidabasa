@@ -53,6 +53,21 @@ func TestPickAssets(t *testing.T) {
 	}
 }
 
+func TestPickRelease(t *testing.T) {
+	rels := []ghRelease{
+		{Tag: "v1.1.1", Assets: []ghAsset{{Name: "nightly-tag.txt"}}},
+		{Tag: "b12001", Assets: release},
+		{Tag: "b11000", Assets: release},
+	}
+	rel, picks, err := pickRelease(rels, "windows", "amd64", "vulkan")
+	if err != nil || rel.Tag != "b12001" || names(picks) != "llama-b12001-bin-win-vulkan-x64.zip" {
+		t.Fatalf("got %s %q %v", rel.Tag, names(picks), err)
+	}
+	if _, _, err := pickRelease(rels[2:], "windows", "amd64", "vulkan"); err == nil {
+		t.Fatal("picked a build too old for LFM3")
+	}
+}
+
 func TestDownloadResumes(t *testing.T) {
 	body := strings.Repeat("0123456789", 300000)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
