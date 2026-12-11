@@ -1,0 +1,4 @@
+# Only needed for running the model in-process (option C in the README).
+# There is no Windows wheel on PyPI, so on Windows this builds from source and needs
+# Visual Studio Build Tools (C++) and CMake. Options A and B avoid this.
+llama-cpp-python==0.3.38
