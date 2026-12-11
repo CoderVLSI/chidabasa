@@ -1,0 +1,127 @@
+# Builds the Chidabasa PC launcher (Windows exe) and phone app (Android APK), checks the exe on a
+# real Windows machine, and takes screenshots of the 3D world in headless Chrome.
+# Nothing here downloads a model; the apps do that on the user's own device.
+name: Chidabasa apps
+
+on:
+  push:
+    branches: [chidabasa-3d]
+    paths: ["world3d/**", "apps/**", "tools/package_web.py", "tools/shots.mjs", ".github/workflows/chidabasa-apps.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write   # to publish the pictures on the chidabasa-shots branch for the pull request
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Three.js and Playwright
+        run: |
+          npm install --no-save --no-package-lock three@0.187.0 playwright@1.49.1 pngjs@7.0.0
+          npx playwright install --with-deps chromium
+      - name: Package the world
+        run: python3 tools/package_web.py node_modules/three /tmp/web
+      - name: Screenshots
+        run: node tools/shots.mjs /tmp/web shots
+      - uses: actions/upload-artifact@v4
+        with: { name: world-screenshots, path: shots }
+      - name: Publish the pictures on the chidabasa-shots branch
+        run: |
+          cd shots
+          git init -q -b chidabasa-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '# Chidabasa world screenshots\n\nTaken by CI in headless Chrome (software WebGL) from %s.\n' "${GITHUB_SHA::7}" > README.md
+          git add -A && git commit -qm "Screenshots of the 3D world at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" chidabasa-shots
+
+  windows-exe:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.22" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        shell: bash
+        run: |
+          npm install --no-save --no-package-lock three@0.187.0
+          THREE_DIR="$PWD/node_modules/three" apps/desktop/build.sh
+      - name: List the llama.cpp release files
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api 'repos/ggml-org/llama.cpp/releases?per_page=8' --jq '.[] | "\(.tag_name) draft=\(.draft) pre=\(.prerelease) assets=\(.assets|length) \([.assets[].name | select(test("win"))] | join(" "))"'
+      - name: Check llama.cpp downloads and runs on Windows (Vulkan build)
+        shell: bash
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+        run: apps/desktop/dist/Chidabasa.exe --check-llama --data "$RUNNER_TEMP/cd"
+      - name: Check the fallback release works too (CUDA build, as for an NVIDIA RTX card)
+        continue-on-error: true   # this machine has no NVIDIA GPU
+        shell: bash
+        run: |
+          # no token and a bad API address: the launcher must fall back to the pinned release
+          apps/desktop/dist/Chidabasa.exe --check-llama --backend cuda --data "$RUNNER_TEMP/cd-cuda" --releases-url https://api.github.com/repos/ggml-org/llama.cpp/releases-does-not-exist || exit 1
+      - name: Check llama-server has the options the apps use
+        shell: bash
+        run: |
+          S=$(find "$RUNNER_TEMP/cd/llama.cpp" -iname llama-server.exe | head -1)
+          "$S" --help > help.txt 2>&1 || true
+          for o in -- "--path" "--reasoning" "--jinja" "--host" "-ngl"; do [ "$o" = "--" ] && continue; grep -E -A2 -- "(^|[ ,])$o[ ,]" help.txt | head -4 || { echo "missing $o"; exit 1; }; done
+      - name: Check the world is served without a model
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath apps/desktop/dist/Chidabasa.exe -ArgumentList "--no-model","--no-browser","--port","18642","--data","$env:RUNNER_TEMP/cd2" -PassThru
+          Start-Sleep -Seconds 6
+          $page = Invoke-WebRequest http://127.0.0.1:18642/index.html -UseBasicParsing
+          $js = Invoke-WebRequest http://127.0.0.1:18642/src/look.js -UseBasicParsing
+          Write-Host "page" $page.StatusCode "look.js" $js.StatusCode $js.Headers["Content-Type"]
+          if (-not $page.Content.Contains("vendor/three")) { throw "page does not use the bundled Three.js" }
+          if (-not $js.Headers["Content-Type"].StartsWith("text/javascript")) { throw "wrong script type" }
+          Stop-Process -Id $p.Id
+      - uses: actions/upload-artifact@v4
+        with: { name: chidabasa-windows-exe, path: apps/desktop/dist/Chidabasa.exe }
+
+  android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Package the world into the app
+        run: |
+          npm install --no-save --no-package-lock three@0.187.0
+          python3 tools/package_web.py node_modules/three apps/android/app/src/main/assets/web
+      - name: Get the latest llama.cpp release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          # newest release that carries programs (some carry only a version note)
+          TAG=$(gh api 'repos/ggml-org/llama.cpp/releases?per_page=30' --jq '[.[] | select(.draft | not) | select((.assets | length) > 5)][0].tag_name')
+          echo "llama.cpp $TAG"
+          case "$TAG" in b*) [ "${TAG#b}" -ge 11960 ] || { echo "LFM3 needs b11960 or newer"; exit 1; };; esac
+          git clone --depth 1 --branch "$TAG" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
+          echo "LLAMA_TAG=$TAG" >> "$GITHUB_ENV"
+      - name: Build llama-server for Android
+        run: ANDROID_NDK="$ANDROID_NDK_LATEST_HOME" apps/android/build_llama.sh "$RUNNER_TEMP/llama.cpp" apps/android/app/src/main/jniLibs
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.11.1" }
+      - name: Build the APK
+        working-directory: apps/android
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "Chidabasa-$LLAMA_TAG.apk"
+          unzip -l "Chidabasa-$LLAMA_TAG.apk" | grep -E "libllama_server|assets/web/index.html|three.module.js"
+      - uses: actions/upload-artifact@v4
+        with: { name: chidabasa-android-apk, path: "apps/android/Chidabasa-*.apk" }
+
