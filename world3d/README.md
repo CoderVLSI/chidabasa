@@ -14,7 +14,9 @@ forest, a river and a lake, with berry bushes, fires, stone wells, and day and n
   made with `python tools/export_run1.py results/run1 world3d/data/run1.json`).
 
 Files: `src/sim.js` (world, body, memory, rules; no rendering), `src/brain.js` (talks to LFM3),
-`src/main.js` (rendering, camera, HUD), `space/` (the Hugging Face Space that hosts it).
+`src/main.js` (rendering, camera, HUD), `space/` (the Hugging Face Space that hosts it: a static Space whose
+`index.html` loads this code at a pinned commit; `space/docker/` is a server version for a Docker Space,
+which needs a paid Hugging Face plan).
 
 Run locally with any llama-server build that supports LFM3:
 
@@ -23,4 +25,5 @@ llama-server -m LFM3-1.7B-Q4_K_M.gguf --path world3d --port 8080 --jinja --reaso
 # open http://127.0.0.1:8080
 ```
 
-Without a model server the page still runs, driven by the rules. Tests: `node world3d/test/sim.test.mjs`.
+Without a model server the page still runs: rules drive Jiva, and "LFM3 mind" offers to load
+LFM3-1.7B into the browser itself with wllama (1.1 GB, cached). Tests: `node world3d/test/sim.test.mjs`.

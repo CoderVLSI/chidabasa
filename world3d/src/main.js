@@ -245,7 +245,7 @@ scene.add(ring);
 let replay = null;
 async function buildReplay() {
   let data;
-  try { data = await (await fetch("data/run1.json")).json(); } catch { return; }
+  try { data = await (await fetch(new URL("../data/run1.json", import.meta.url))).json(); } catch { return; }
   const cell = 3, n = data.grid.length;
   const ox = world.spawn.x + 26, oz = world.spawn.z - 14;
   let top = -Infinity;
@@ -364,10 +364,11 @@ function updateHUD() {
   bar("bh", "vh", agent.hydration); bar("be", "ve", agent.energy); bar("bl", "vl", agent.health);
   let driven;
   if (brainMode === "rules") driven = "hand-written rules + memory (no language model)";
-  else if (B.brainState.online === false) driven = "rules — the LFM3 server is not reachable here";
+  else if (B.brainState.loading) driven = "rules, while LFM3 downloads into this browser";
+  else if (B.brainState.online === false) driven = "rules (LFM3 is not loaded yet)";
   else if (B.brainState.busy) driven = "LFM3-1.7B — thinking…";
   else if (agent.decidedBy && agent.decidedBy !== "LFM3") driven = agent.decidedBy;
-  else driven = `LFM3-1.7B live${B.brainState.lastMs ? ` (last answer ${(B.brainState.lastMs / 1000).toFixed(1)} s)` : ""}`;
+  else driven = `LFM3-1.7B live ${B.brainState.kind === "browser" ? "in this browser" : "on the server"}${B.brainState.lastMs ? ` (last answer ${(B.brainState.lastMs / 1000).toFixed(1)} s)` : ""}`;
   $("drivenby").textContent = driven;
   $("act").textContent = reflecting ? "Reflecting on its last life…" :
     `${agent.action}${agent.goal ? " · goal: " + agent.goal : ""}${lastDecisionNote ? " · last model reply was unusable" : ""}`;
@@ -403,7 +404,29 @@ function seg(id, attr, on) {
 }
 seg("speed", "s", v => (speed = +v));
 seg("cam", "c", v => { camMode = v; if (v === "replay" && replay) controls.target.copy(replay.center); });
-seg("brainsel", "b", v => { brainMode = v; });
+seg("brainsel", "b", v => {
+  brainMode = v;
+  if (v === "model" && !B.brainState.online && !B.brainState.loading) $("loadbox").style.display = "block";
+});
+$("loadgo").addEventListener("click", async () => {
+  $("loadgo").disabled = true;
+  $("loadmsg2").textContent = "Starting…";
+  try {
+    await B.loadInBrowser((l, t) => { $("loadmsg2").textContent = `Downloading LFM3-1.7B: ${Math.round(l / 1e6)} of ${Math.round(t / 1e6)} MB`; });
+    $("loadbox").style.display = "none";
+    brainMode = "model";
+    [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "model"));
+    banner("LFM3-1.7B is running in this browser. It is now Jiva's mind.", 4000);
+  } catch (e) {
+    $("loadmsg2").textContent = "Could not load the model here: " + (e.message || e) + ". Rules keep driving Jiva.";
+    brainMode = "rules";
+    [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "rules"));
+  } finally { $("loadgo").disabled = false; }
+});
+$("loadno").addEventListener("click", () => {
+  $("loadbox").style.display = "none";
+  if (!B.brainState.online) { brainMode = "rules"; [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "rules")); }
+});
 $("tabs").addEventListener("click", e => {
   const b = e.target.closest("button[data-p]"); if (!b) return;
   [...$("tabs").querySelectorAll("button[data-p]")].forEach(x => x.classList.toggle("on", x === b));
@@ -418,7 +441,7 @@ async function askJiva(q) {
   const box = document.createElement("div"); box.className = "qa";
   box.innerHTML = `<div class="q">${esc(q)}</div><div class="a mut">Jiva is thinking…</div>`;
   $("answers").prepend(box);
-  if (!B.brainState.online) { box.querySelector(".a").textContent = "The LFM3 server is not reachable here, so Jiva cannot answer."; return; }
+  if (!B.brainState.online) { box.querySelector(".a").textContent = "LFM3 is not loaded yet. Tap \"LFM3 mind\" at the top to load it into this browser, then ask again."; return; }
   const t0 = performance.now();
   try {
     const a = await B.ask(world, mem, agent, simT, q);
@@ -512,5 +535,6 @@ await B.checkModel();
 if (!B.brainState.online) { brainMode = "rules"; [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "rules")); }
 $("loading").remove();
 if (innerWidth < 640) { $("sheet").classList.add("min"); $("minbtn").textContent = "▴"; }
-banner(B.brainState.online ? "Jiva wakes. LFM3-1.7B is its mind." : "Jiva wakes. The model server isn't reachable, so rules drive it.", 3500);
+if (B.brainState.online) banner("Jiva wakes. LFM3-1.7B on the server is its mind.", 3500);
+else { banner("Jiva wakes. Rules drive it until LFM3 is loaded.", 3000); $("loadbox").style.display = "block"; }
 frame();

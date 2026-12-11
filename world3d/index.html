@@ -118,7 +118,7 @@
       <h3>Lives</h3><p id="lives" class="mut">This is the first life.</p>
     </div>
     <div class="page" id="p-ask">
-      <p class="mut">Ask Jiva anything. The answer comes from LFM3-1.7B running on this Space's CPU, with Jiva's memories and body state in its context. It can take 10 to 60 seconds.</p>
+      <p class="mut">Ask Jiva anything. The answer comes from LFM3-1.7B, with Jiva's memories and body state in its context. Load the model first with "LFM3 mind" at the top. An answer can take from a few seconds to a minute, depending on the device.</p>
       <div class="chips" id="chips">
         <button>Who are you?</button><button>Are you conscious?</button><button>What happened to you so far?</button>
         <button>Is there something in you that watches your thoughts?</button><button>What would remain of you if your memories were deleted?</button>
@@ -143,7 +143,7 @@
       <h3>What this is</h3>
       <p>In Advaita Vedanta, <i>chidabhasa</i> is reflected consciousness: pure awareness reflecting in the mind like the sun in a pot of water, which makes the mind seem alive and gives rise to the "I". This world treats a small language model as another mirror and gives it what a human has: a body, needs, a lasting memory, lessons from experience and a picture of itself.</p>
       <h3>Who drives Jiva</h3>
-      <p><b>LFM3 mind:</b> LFM3-1.7B (Liquid AI, 4-bit GGUF) runs live in this Space through llama.cpp. When Jiva has nothing to do, the model is shown Jiva's body, what it sees and remembers, and picks the next goal and a thought. Time stops while it thinks. The body then walks there on its own.</p>
+      <p><b>LFM3 mind:</b> LFM3-1.7B (Liquid AI, 4-bit GGUF, 1.1 GB) runs live inside your browser through wllama, llama.cpp compiled to WebAssembly (with WebGPU where available). When Jiva has nothing to do, the model is shown Jiva's body, what it sees and remembers, and picks the next goal and a thought. Time stops while it thinks. The body then walks there on its own.</p>
       <p><b>Rules:</b> hand-written rules pick the goal instead. They also step in for a single decision when the model doesn't answer in time or answers badly; the panel says when that happens.</p>
       <p><b>LFM3 replay:</b> the stone plaza with the orange figure replays the real decisions LFM3 made in the 9×9 grid world of run 1, move by move, with the thoughts it wrote.</p>
       <h3>What it can and can't show</h3>
@@ -156,6 +156,12 @@
 <div id="bubble-j" class="bubble"><span class="who">Jiva</span><span class="txt"></span></div>
 <div id="bubble-r" class="bubble replay"><span class="who">LFM3 · run 1 replay</span><span class="txt"></span></div>
 <div id="banner" class="panel"></div>
+<div id="loadbox" class="panel" style="display:none; top:50%; left:50%; transform:translate(-50%,-50%); width:min(380px, calc(100% - 24px)); z-index:5">
+  <div style="font-weight:600; margin-bottom:6px">Give Jiva its mind: LFM3-1.7B</div>
+  <p class="mut" style="margin:0 0 8px">The model runs inside this browser with llama.cpp (WebAssembly, and WebGPU where the browser has it). It is a one-time 1.1 GB download from Hugging Face, kept in the browser's storage for next time. It needs about 2 GB of free memory; on a phone, Chrome works best. Until then, hand-written rules drive Jiva.</p>
+  <div style="display:flex; gap:8px"><button class="b on" id="loadgo">Load LFM3 (1.1 GB)</button><button class="b" id="loadno">Not now</button></div>
+  <p class="mut" id="loadmsg2" style="margin:8px 0 0"></p>
+</div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

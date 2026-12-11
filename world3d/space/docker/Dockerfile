@@ -11,7 +11,7 @@ ADD https://codeload.github.com/CoderVLSI/chidabasa/tar.gz/${COMMIT} /tmp/src.tg
 RUN chmod 644 /models/LFM3-1.7B-Q4_K_M.gguf && mkdir -p /tmp/src /public \
  && tar -xzf /tmp/src.tgz -C /tmp/src --strip-components=1 \
  && cp -r /tmp/src/world3d/index.html /tmp/src/world3d/src /tmp/src/world3d/data /public/ \
- && cp /tmp/src/world3d/space/start.sh /start.sh && chmod 755 /start.sh \
+ && cp /tmp/src/world3d/space/docker/start.sh /start.sh && chmod 755 /start.sh \
  && chmod -R a+rX /public && rm -rf /tmp/src /tmp/src.tgz
 
 EXPOSE 7860

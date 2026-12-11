@@ -1,4 +1,6 @@
-// Jiva's language-model mind: LFM3-1.7B served by llama-server on the same host.
+// Jiva's language-model mind: LFM3-1.7B. It runs either on a llama-server on the same host
+// (when there is one) or inside the visitor's own browser through wllama (llama.cpp compiled
+// to WebAssembly, with WebGPU when the browser has it), after a one-time 1.1 GB download.
 // It is asked for a goal (drink / eat / explore / sleep / avoid) and a one-line thought.
 // The body (sim.js) walks there. If the model is slow, offline or answers badly, the
 // hand-written rules decide instead, and the screen says so.
@@ -6,8 +8,14 @@
 import { senses, isNight, timeOfDay, GOALS } from "./sim.js";
 
 const ENDPOINT = "v1/chat/completions";
+export const MODEL = { repo: "LiquidAI/LFM3-1.7B-GGUF", file: "LFM3-1.7B-Q4_K_M.gguf", sizeGB: 1.1 };
+const WLLAMA = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js";
+const WLLAMA_WASM = "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm";
+let wllama = null;
 
 export const brainState = {
+  kind: null,          // "server" | "browser" | null
+  loading: false,
   online: null,        // null = not checked yet
   busy: false,
   lastMs: null,
@@ -19,7 +27,9 @@ export const brainState = {
 export async function checkModel() {
   try {
     const r = await fetch("health", { cache: "no-store" });
-    brainState.online = r.ok;
+    const j = r.ok ? await r.json().catch(() => null) : null;
+    brainState.online = !!(j && j.status === "ok");
+    if (brainState.online) brainState.kind = "server";
   } catch {
     brainState.online = false;
   }
@@ -33,7 +43,41 @@ function stripThinking(text) {
   return text.trim();
 }
 
-async function chat(messages, { maxTokens = 140, temperature = 0.3, timeoutMs = 120000 } = {}) {
+// Download LFM3-1.7B into this browser (cached afterwards) and run it there.
+export async function loadInBrowser(onProgress) {
+  brainState.loading = true;
+  try {
+    const { Wllama } = await import(WLLAMA);
+    const w = new Wllama({ default: WLLAMA_WASM });
+    await w.loadModelFromHF({ repo: MODEL.repo, file: MODEL.file }, {
+      n_ctx: 4096,
+      progressCallback: ({ loaded, total }) => onProgress && onProgress(loaded, total),
+    });
+    wllama = w;
+    brainState.kind = "browser";
+    brainState.online = true;
+  } finally {
+    brainState.loading = false;
+  }
+}
+
+async function chat(messages, { maxTokens = 140, temperature = 0.3, timeoutMs = 180000 } = {}) {
+  if (brainState.kind === "browser" && wllama) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    const t0 = performance.now();
+    try {
+      const j = await wllama.createChatCompletion({ messages, max_tokens: maxTokens, temperature, top_k: 50,
+        penalty_repeat: 1.1, abortSignal: ctrl.signal, chat_template_kwargs: { enable_thinking: false } });
+      brainState.calls++;
+      brainState.lastMs = Math.round(performance.now() - t0);
+      const raw = j.choices?.[0]?.message?.content || "";
+      brainState.lastRaw = raw;
+      return stripThinking(raw);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const t0 = performance.now();
