@@ -91,7 +91,7 @@ export async function setupRenderer(renderer, scene, camera, no3d) {
   const out = { composer: null, bloom: null, resize() {} };
   if (no3d) return out;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;  // soft edges come from shadow.radius
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
@@ -124,6 +124,7 @@ export function makeSky(scene, renderer, no3d) {
   sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 1; sc.far = 500;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.04;
+  sun.shadow.radius = HI ? 3 : 1.5;
   const moon = new THREE.DirectionalLight(0x9fb4ff, 0);
   scene.add(hemi, sun, sun.target, moon, moon.target);
 
@@ -691,8 +692,8 @@ export function makeHuman(scene, { skin = 0xc68a5a, shirt = 0xf0e6d2, pants = 0x
 // Target joint angles for each pose; the body eases towards them, and walking adds a gait on top.
 const POSES = {
   stand:    { bodyX: 0, bodyY: 0, hipsY: 0.96, spineX: 0, headX: 0, thigh: [0, 0], knee: [0, 0], arm: [0.05, 0.05], elbow: [-0.15, -0.15], armZ: [0.06, 0.06] },
-  drinking: { bodyX: 0, bodyY: 0, hipsY: 0.5, spineX: 0.95, headX: 0.3, thigh: [-0.35, -0.2], knee: [1.75, 1.85], arm: [-1.0, -1.1], elbow: [-0.3, -0.3], armZ: [0.15, 0.15] },
-  thinking: { bodyX: 0, bodyY: 0, hipsY: 0.94, spineX: 0.05, headX: 0.2, thigh: [0, 0.05], knee: [0.05, 0.12], arm: [0.1, -0.55], elbow: [-0.2, -2.1], armZ: [0.06, -0.35] },
+  drinking: { bodyX: 0, bodyY: 0, hipsY: 0.66, spineX: 0.95, headX: 0.3, thigh: [-0.35, -0.2], knee: [1.75, 1.85], arm: [-1.0, -1.1], elbow: [-0.3, -0.3], armZ: [0.15, 0.15] },
+  thinking: { bodyX: 0, bodyY: 0, hipsY: 0.94, spineX: 0.05, headX: 0.2, thigh: [0, 0.05], knee: [0.05, 0.12], arm: [0.1, -0.85], elbow: [-0.2, -2.35], armZ: [0.06, -0.55] },
   sleeping: { bodyX: -Math.PI / 2, bodyY: 0.13, hipsY: 0.96, spineX: 0, headX: -0.1, thigh: [0.05, -0.25], knee: [0.1, 0.5], arm: [0.1, -0.4], elbow: [-0.3, -1.2], armZ: [0.1, 0.25] },
   dead:     { bodyX: -Math.PI / 2, bodyY: 0.13, hipsY: 0.96, spineX: 0, headX: 0.3, thigh: [-0.1, 0.12], knee: [0.15, 0.05], arm: [0, 0], elbow: [-0.1, -0.1], armZ: [1.3, 1.1] },
   well:     { bodyX: 0, bodyY: -1.7, hipsY: 0.96, spineX: -0.1, headX: -0.35, thigh: [-0.2, 0.3], knee: [0.4, 0.6], arm: [-2.9, -2.7], elbow: [-0.2, -0.3], armZ: [0.2, 0.2] },

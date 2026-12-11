@@ -5,6 +5,27 @@ import { chromium } from "playwright";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import { PNG } from "pngjs";
+
+// A few numbers per picture so a test log shows whether it rendered sensibly: average colour of
+// the top (sky), middle and bottom (ground) bands, how much is almost black, and how many
+// distinct colours there are (a flat or failed render has very few).
+function stats(buf) {
+  const png = PNG.sync.read(buf), { width: w, height: h, data } = png;
+  const bands = [[0, h / 3], [h / 3, 2 * h / 3], [2 * h / 3, h]].map(() => [0, 0, 0, 0]);
+  let dark = 0, n = 0;
+  const colours = new Set();
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    const i = (y * w + x) * 4, r = data[i], g = data[i + 1], b = data[i + 2];
+    const band = bands[Math.min(2, Math.floor(3 * y / h))];
+    band[0] += r; band[1] += g; band[2] += b; band[3]++;
+    if (r + g + b < 30) dark++;
+    colours.add((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
+    n++;
+  }
+  const avg = b => b.slice(0, 3).map(v => Math.round(v / b[3])).join(",");
+  return `top ${avg(bands[0])} | middle ${avg(bands[1])} | bottom ${avg(bands[2])} | near-black ${(100 * dark / n).toFixed(0)}% | colours ${colours.size}`;
+}
 
 const [root, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
@@ -34,8 +55,10 @@ async function session(name, viewport, q, shots) {
   for (const [file, setup, wait = 2500] of shots) {
     await page.evaluate(setup);
     await page.waitForTimeout(wait);
-    await page.screenshot({ path: path.join(out, file) });
-    log.push(`[${name}] saved ${file}`);
+    const buf = await page.screenshot({ path: path.join(out, file) });
+    const fps = await page.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now();
+      const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); }));
+    log.push(`[${name}] ${file}: ${stats(buf)} | ${fps} frames/s (software)`);
   }
   await page.close();
 }

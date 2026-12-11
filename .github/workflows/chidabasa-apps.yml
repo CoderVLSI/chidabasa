@@ -22,7 +22,7 @@ jobs:
         with: { node-version: 22 }
       - name: Three.js and Playwright
         run: |
-          npm install --no-save --no-package-lock three@0.187.0 playwright@1.49.1
+          npm install --no-save --no-package-lock three@0.187.0 playwright@1.49.1 pngjs@7.0.0
           npx playwright install --with-deps chromium
       - name: Package the world
         run: python3 tools/package_web.py node_modules/three /tmp/web
@@ -52,6 +52,12 @@ jobs:
       - name: Check llama.cpp downloads and runs on Windows (Vulkan build)
         shell: bash
         run: apps/desktop/dist/Chidabasa.exe --check-llama --data "$RUNNER_TEMP/cd"
+      - name: Check llama-server has the options the apps use
+        shell: bash
+        run: |
+          S=$(find "$RUNNER_TEMP/cd/llama.cpp" -iname llama-server.exe | head -1)
+          "$S" --help > help.txt 2>&1 || true
+          for o in -- "--path" "--reasoning" "--jinja" "--host" "-ngl"; do [ "$o" = "--" ] && continue; grep -E -A2 -- "(^|[ ,])$o[ ,]" help.txt | head -4 || { echo "missing $o"; exit 1; }; done
       - name: Check the world is served without a model
         shell: pwsh
         run: |
@@ -100,3 +106,25 @@ jobs:
           unzip -l "Chidabasa-$LLAMA_TAG.apk" | grep -E "libllama_server|assets/web/index.html|three.module.js"
       - uses: actions/upload-artifact@v4
         with: { name: chidabasa-android-apk, path: "apps/android/Chidabasa-*.apk" }
+
+  # Puts the APK and the exe on a draft release, which only people who can edit the repo can see,
+  # so they can be downloaded straight to a phone or PC.
+  draft-release:
+    needs: [windows-exe, android-apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dl }
+      - name: Update the draft release
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
+        run: |
+          TAG=chidabasa-apps-preview
+          if gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null | grep -q true; then gh release delete "$TAG" --yes; fi
+          cp dl/chidabasa-android-apk/*.apk Chidabasa.apk
+          cp dl/chidabasa-windows-exe/Chidabasa.exe Chidabasa.exe
+          sha256sum Chidabasa.apk Chidabasa.exe
+          gh release create "$TAG" --draft --target "${{ github.sha }}" --title "Chidabasa apps (preview, ${GITHUB_SHA::7})" \
+            --notes "Built from ${GITHUB_SHA::7} on the chidabasa-3d branch. Chidabasa.exe: Windows launcher (downloads llama.cpp and LFM3-1.7B on first run). Chidabasa.apk: Android app (downloads LFM3-1.7B or LFM2.5-350M on first run and runs it on the phone)." \
+            Chidabasa.apk Chidabasa.exe
