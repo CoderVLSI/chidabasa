@@ -11,12 +11,13 @@ const setMsg = m => { const el = $("loadmsg"); if (el) el.textContent = m; };
 
 // ------------------------------------------------------------------ renderer, scene, camera
 const canvas = $("c");
-let renderer;
+let renderer, no3d = false;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
 } catch (e) {
-  setMsg("This browser could not start 3D graphics (WebGL): " + (e.message || e));
-  throw e;
+  // No WebGL here: keep the world, the body and the mind running, and show the panels only.
+  no3d = true;
+  renderer = { shadowMap: {}, setPixelRatio() {}, setSize() {}, render() {}, domElement: canvas };
 }
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
 renderer.setSize(innerWidth, innerHeight);
@@ -541,6 +542,7 @@ await B.checkModel();
 if (!B.brainState.online) { brainMode = "rules"; [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "rules")); }
 $("loading").remove();
 if (innerWidth < 640) { $("sheet").classList.add("min"); $("minbtn").textContent = "▴"; }
-if (B.brainState.online) banner("Jiva wakes. LFM3-1.7B on the server is its mind.", 3500);
+if (no3d) banner("This browser can't draw 3D (no WebGL), so only Jiva's panels are shown. The world and its mind still run.", 6000);
+else if (B.brainState.online) banner("Jiva wakes. LFM3-1.7B on the server is its mind.", 3500);
 else { banner("Jiva wakes. Rules drive it until LFM3 is loaded.", 3000); $("loadbox").style.display = "block"; }
 frame();
