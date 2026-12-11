@@ -48,11 +48,17 @@ export async function loadInBrowser(onProgress) {
   brainState.loading = true;
   try {
     const { Wllama } = await import(WLLAMA);
-    const w = new Wllama({ default: WLLAMA_WASM });
-    await w.loadModelFromHF({ repo: MODEL.repo, file: MODEL.file }, {
-      n_ctx: 4096,
-      progressCallback: ({ loaded, total }) => onProgress && onProgress(loaded, total),
-    });
+    let w = new Wllama({ default: WLLAMA_WASM });
+    const opts = { n_ctx: 4096, progressCallback: ({ loaded, total }) => onProgress && onProgress(loaded, total) };
+    try {
+      await w.loadModelFromHF({ repo: MODEL.repo, file: MODEL.file }, opts);
+    } catch (e) {
+      // Not enough browser storage to cache the file: load it straight into memory instead.
+      if (!/space|quota/i.test(String(e && e.message))) throw e;
+      try { await w.exit(); } catch { /* nothing loaded */ }
+      w = new Wllama({ default: WLLAMA_WASM });
+      await w.loadModelFromHF({ repo: MODEL.repo, file: MODEL.file }, { ...opts, useCache: false });
+    }
     wllama = w;
     brainState.kind = "browser";
     brainState.online = true;
