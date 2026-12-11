@@ -35,7 +35,15 @@ export async function checkModel() {
     const r = await fetch("health", { cache: "no-store" });
     const j = r.ok ? await r.json().catch(() => null) : null;
     brainState.online = !!(j && j.status === "ok");
-    if (brainState.online) brainState.kind = "server";
+    if (brainState.online) {
+      brainState.kind = "server";
+      // The PC and phone apps may run a smaller Liquid model; name the one the server really has.
+      try {
+        const mj = await (await fetch("v1/models", { cache: "no-store" })).json();
+        const id = String((mj.data && mj.data[0] && mj.data[0].id) || "").split(/[\\/]/).pop();
+        if (/\.gguf$/i.test(id)) { MODEL.file = id; MODEL.name = id.replace(/-Q\w+\.gguf$/i, "").replace(/\.gguf$/i, ""); }
+      } catch { /* keep the default name */ }
+    }
   } catch {
     brainState.online = false;
   }

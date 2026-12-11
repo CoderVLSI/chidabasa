@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import * as S from "./sim.js";
 import * as B from "./brain.js";
+import * as L from "./look.js";
 
 const $ = id => document.getElementById(id);
 const setMsg = m => { const el = $("loadmsg"); if (el) el.textContent = m; };
@@ -13,239 +14,57 @@ const setMsg = m => { const el = $("loadmsg"); if (el) el.textContent = m; };
 const canvas = $("c");
 let renderer, no3d = false;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: L.QUALITY === "high", powerPreference: "high-performance" });
+  if (!renderer.getContext || !renderer.getContext()) throw new Error("no WebGL context");
 } catch (e) {
   // No WebGL here: keep the world, the body and the mind running, and show the panels only.
   no3d = true;
   renderer = { shadowMap: {}, setPixelRatio() {}, setSize() {}, render() {}, domElement: canvas };
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, L.QUALITY === "high" ? 1.75 : 1.25));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x9cc7e8, 120, 520);
-const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.5, 2000);
+scene.fog = new THREE.Fog(0xbcd4e6, 160, 820);
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.25, 3000);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI * 0.48;
-controls.minDistance = 4;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.minDistance = 2.5;
 controls.maxDistance = 420;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
+const post = await L.setupRenderer(renderer, scene, camera, no3d);
+let fires = null;
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
+  post.resize(innerWidth, innerHeight);
+  if (fires) fires.resize();
 });
 
-// ------------------------------------------------------------------ light, sky
-const hemi = new THREE.HemisphereLight(0xcfe8ff, 0x4a5a3a, 0.9);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff2d8, 2.2);
-sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-const sc = sun.shadow.camera;
-sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 1; sc.far = 400;
-sun.shadow.bias = -0.0008;
-scene.add(sun, sun.target);
-const moon = new THREE.DirectionalLight(0x8fa8ff, 0.0);
-scene.add(moon, moon.target);
-
-const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffe9a8, fog: false }));
-const moonDisk = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 12), new THREE.MeshBasicMaterial({ color: 0xdfe6ff, fog: false }));
-scene.add(sunDisk, moonDisk);
-
-const stars = (() => {
-  const n = 1500, pos = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const u = Math.random(), v = Math.random() * 0.5 + 0.02;
-    const th = u * Math.PI * 2, ph = Math.acos(1 - v);
-    pos.set([900 * Math.sin(ph) * Math.cos(th), 900 * Math.cos(ph), 900 * Math.sin(ph) * Math.sin(th)], i * 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const m = new THREE.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false });
-  const p = new THREE.Points(g, m);
-  scene.add(p);
-  return p;
-})();
-
-const DAY_SKY = new THREE.Color(0x9cc7e8), DUSK_SKY = new THREE.Color(0xe39a6b), NIGHT_SKY = new THREE.Color(0x0b1224);
-
-function updateSky(t, focus) {
-  const d = S.timeOfDay(t);                      // 0 midnight, 0.5 noon
-  const ang = (d - 0.25) * Math.PI * 2;          // sunrise at 0.25
-  const sx = Math.cos(ang), sy = Math.sin(ang);
-  sun.position.set(focus.x + sx * 260, sy * 260, focus.z + 80);
-  sun.target.position.copy(focus);
-  sunDisk.position.set(focus.x + sx * 800, sy * 800, focus.z + 250);
-  moon.position.set(focus.x - sx * 260, -sy * 260, focus.z - 80);
-  moon.target.position.copy(focus);
-  moonDisk.position.set(focus.x - sx * 800, -sy * 800, focus.z - 250);
-  const day = THREE.MathUtils.clamp(sy * 3 + 0.25, 0, 1);
-  const dusk = Math.max(0, 1 - Math.abs(sy) * 5) * (sy > -0.2 ? 1 : 0);
-  sun.intensity = 2.4 * day;
-  moon.intensity = 0.35 * (1 - day);
-  hemi.intensity = 0.25 + 0.75 * day;
-  const sky = NIGHT_SKY.clone().lerp(DAY_SKY, day).lerp(DUSK_SKY, dusk * 0.45);
-  scene.background = sky;
-  scene.fog.color.copy(sky);
-  stars.material.opacity = 1 - day;
-  sunDisk.visible = sy > -0.1;
-  moonDisk.visible = sy < 0.1;
-  renderer.toneMappingExposure = 0.75 + 0.35 * day;
-}
-
-// ------------------------------------------------------------------ terrain and water
+// ------------------------------------------------------------------ the valley
+setMsg("Lighting the sky…");
+const sky = L.makeSky(scene, renderer, no3d);
 setMsg("Shaping hills and rivers…");
-const SIZE = S.WORLD.size, SEG = 220;
-function buildTerrain() {
-  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  g.rotateX(-Math.PI / 2);
-  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
-  const sand = new THREE.Color(0xd8c38f), grass = new THREE.Color(0x5f9a3e), dark = new THREE.Color(0x3f6e2c),
-    rock = new THREE.Color(0x857b70), snow = new THREE.Color(0xf2f4f7), mud = new THREE.Color(0x6b5a3e), c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i), h = S.height(x, z), sl = S.slope(x, z);
-    pos.setY(i, h);
-    if (h < -0.5) c.copy(mud);
-    else if (h < 1.2) c.copy(sand);
-    else if (h > 34) c.copy(snow);
-    else if (sl > 0.9 || h > 24) c.copy(rock);
-    else c.copy(grass).lerp(dark, Math.min(1, Math.max(0, (h - 2) / 20)));
-    c.offsetHSL(0, 0, (Math.sin(x * 0.7) * Math.cos(z * 0.6)) * 0.02);
-    col.set([c.r, c.g, c.b], i * 3);
-  }
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 }));
-  m.receiveShadow = true;
-  scene.add(m);
-}
-buildTerrain();
-
-const water = new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 1.4, SIZE * 1.4, 1, 1).rotateX(-Math.PI / 2),
-  new THREE.MeshStandardMaterial({ color: 0x2b7fb8, transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.1 }));
-water.position.y = S.WORLD.water + 0.05;
-water.receiveShadow = true;
-scene.add(water);
-
-// ------------------------------------------------------------------ world objects
-setMsg("Planting the forest…");
+L.makeTerrain(scene);
+L.makeWater(scene);
+setMsg("Planting the forest and the grass…");
 const world = S.makeWorld();
-const dummy = new THREE.Object3D();
+L.makeNature(scene, world);
+const { berries, berryMat } = L.makeBushes(scene, world);
+fires = L.makeFires(scene, world);
+L.makeWells(scene, world);
+const fireflies = L.makeFireflies(scene);
+const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 2.2 });
 
-function instanced(geo, mat, items, place, shadow = true) {
-  const m = new THREE.InstancedMesh(geo, mat, items.length);
-  items.forEach((it, i) => { place(it, dummy); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
-  m.castShadow = shadow; m.receiveShadow = true;
-  scene.add(m);
-  return m;
-}
-const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.4, 6).translate(0, 1.2, 0);
-const pineGeo = new THREE.ConeGeometry(1.5, 4.2, 7).translate(0, 4.2, 0);
-const leafGeo = new THREE.IcosahedronGeometry(1.8, 0).translate(0, 3.6, 0);
-const pines = world.trees.filter(t => t.kind === 0), broad = world.trees.filter(t => t.kind === 1);
-const placeTree = (t, o) => { o.position.set(t.x, S.height(t.x, t.z) - 0.1, t.z); o.scale.setScalar(t.s); o.rotation.set(0, t.x, 0); };
-instanced(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 }), world.trees, placeTree);
-instanced(pineGeo, new THREE.MeshStandardMaterial({ color: 0x2f6b3a, roughness: 0.9, flatShading: true }), pines, placeTree);
-instanced(leafGeo, new THREE.MeshStandardMaterial({ color: 0x4f8f3a, roughness: 0.9, flatShading: true }), broad, placeTree);
-instanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0x8a8580, roughness: 1, flatShading: true }),
-  world.rocks, (r, o) => { o.position.set(r.x, S.height(r.x, r.z) + r.s * 0.2, r.z); o.scale.set(r.s, r.s * 0.7, r.s * 1.2); o.rotation.set(r.r, r.r * 2, 0); });
-
-// berry bushes: a green mound plus red berries that disappear when eaten
-const bushMesh = instanced(new THREE.IcosahedronGeometry(1.1, 1), new THREE.MeshStandardMaterial({ color: 0x2e7d32, roughness: 0.9, flatShading: true }),
-  world.bushes, (b, o) => { o.position.set(b.x, S.height(b.x, b.z) + 0.6, b.z); o.scale.set(1, 0.75, 1); });
-const berryGeo = new THREE.SphereGeometry(0.16, 6, 4);
-const berryMat = new THREE.MeshStandardMaterial({ color: 0xd81b60, emissive: 0x4a0016, roughness: 0.5 });
-const berries = world.bushes.map(b => {
-  const g = new THREE.Group();
-  for (let k = 0; k < 7; k++) {
-    const s = new THREE.Mesh(berryGeo, berryMat);
-    const a = k * 0.9, r = 0.85;
-    s.position.set(Math.cos(a) * r, 0.5 + (k % 3) * 0.25, Math.sin(a) * r);
-    g.add(s);
-  }
-  g.position.set(b.x, S.height(b.x, b.z) + 0.3, b.z);
-  scene.add(g);
-  return g;
-});
-void bushMesh;
-
-// fires: glowing flames; one point light follows the fire nearest the focus
-const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 2.2, transparent: true, opacity: 0.9 });
-const flames = world.fires.map(f => {
-  const g = new THREE.Group();
-  const logs = new THREE.Mesh(new THREE.TorusGeometry(f.r * 0.7, 0.25, 5, 10).rotateX(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x3b2a1c, roughness: 1 }));
-  g.add(logs);
-  for (let k = 0; k < 5; k++) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(0.6 + Math.random() * 0.5, 1.6 + Math.random() * 1.6, 6), flameMat);
-    c.position.set((Math.random() - 0.5) * f.r, 0.9, (Math.random() - 0.5) * f.r);
-    g.add(c);
-  }
-  g.position.set(f.x, S.height(f.x, f.z) + 0.1, f.z);
-  scene.add(g);
-  return g;
-});
-const fireLight = new THREE.PointLight(0xff8a3d, 0, 40, 1.6);
-scene.add(fireLight);
-
-// wells: a ring of stones around a dark shaft
-const wellStone = new THREE.MeshStandardMaterial({ color: 0x9e9588, roughness: 1, flatShading: true });
-world.wells.forEach(w => {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(new THREE.CylinderGeometry(w.r + 0.35, w.r + 0.45, 0.9, 14, 1, true), wellStone);
-  ring.position.y = 0.45; ring.castShadow = true;
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(w.r, 14).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x050505 }));
-  hole.position.y = 0.06;
-  g.add(ring, hole);
-  g.position.set(w.x, S.height(w.x, w.z), w.z);
-  scene.add(g);
-});
-
-// ------------------------------------------------------------------ human-like bodies
-function makeHuman(skin, cloth, pants) {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 });
-  const limb = (r, l, m) => { const g = new THREE.CapsuleGeometry(r, l, 4, 8).translate(0, -l / 2 - r, 0); const x = new THREE.Mesh(g, m); x.castShadow = true; return x; };
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.6, 4, 10), mat(cloth));
-  torso.position.y = 1.25; torso.castShadow = true;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10), mat(skin));
-  head.position.y = 1.83; head.castShadow = true;
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.23, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(0x2b1d14));
-  hair.position.y = 1.86;
-  const mk = (x, y, r, l, m) => { const p = new THREE.Group(); p.position.set(x, y, 0); p.add(limb(r, l, m)); body.add(p); return p; };
-  const armL = mk(-0.38, 1.58, 0.08, 0.5, mat(skin)), armR = mk(0.38, 1.58, 0.08, 0.5, mat(skin));
-  const legL = mk(-0.14, 0.92, 0.1, 0.62, mat(pants)), legR = mk(0.14, 0.92, 0.1, 0.62, mat(pants));
-  body.add(torso, head, hair);
-  root.userData = { body, armL, armR, legL, legR, phase: 0 };
-  scene.add(root);
-  return root;
-}
-function animateHuman(h, speed, pose, dt) {
-  const u = h.userData;
-  u.phase += dt * speed * 3.2;
-  const sw = Math.min(1, speed / 2) * 0.7;
-  u.legL.rotation.x = Math.sin(u.phase) * sw; u.legR.rotation.x = -Math.sin(u.phase) * sw;
-  u.armL.rotation.x = -Math.sin(u.phase) * sw * 0.8; u.armR.rotation.x = Math.sin(u.phase) * sw * 0.8;
-  let tx = 0, ty = 0;
-  if (pose === "sleeping" || pose === "dead") { tx = -Math.PI / 2; ty = 0.25; }
-  else if (pose === "drinking" || pose === "thinking") { tx = pose === "drinking" ? 0.6 : 0.12; }
-  else if (pose === "well") { ty = -1.6; }
-  u.body.rotation.x += (tx - u.body.rotation.x) * Math.min(1, dt * 4);
-  u.body.position.y += (ty - u.body.position.y) * Math.min(1, dt * 4);
-}
-
-const jiva = makeHuman(0xc68a5a, 0xf0e6d2, 0x3d5a80);
-const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.9, 24).rotateX(-Math.PI / 2),
-  new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.8 }));
+// ------------------------------------------------------------------ Jiva
+const makeHuman = colors => L.makeHuman(scene, colors);
+const animateHuman = L.animateHuman;
+const jiva = makeHuman({ skin: 0xb9805a, shirt: 0xf1e9d8, pants: 0x34507a, hair: 0x1c130d, shoes: 0x5a3d28, scarf: 0xd98b2b });
+const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.85, 40).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.7, depthWrite: false }));
 scene.add(ring);
 
 // ------------------------------------------------------------------ the run 1 replay plaza
@@ -275,7 +94,7 @@ async function buildReplay() {
     if (ch === "X") { const fl = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2, 6), flameMat); fl.position.set(p.x, base + 1, p.z); g.add(fl); }
   }));
   scene.add(g);
-  const body = makeHuman(0xb07a52, 0xe8833a, 0x5b3a29);
+  const body = makeHuman({ skin: 0xa87050, shirt: 0xe8833a, pants: 0x5b3a29, hair: 0x2a1a10, shoes: 0x3b2a1e });
   replay = { data, at, body, base, life: 0, step: -1, timer: 0, pos: at(...data.start), from: at(...data.start), center: at(4, 4) };
   body.position.copy(replay.pos);
   $("replaysrc").textContent = `Recorded from ${data.source}. The orange figure on the stone plaza replays what LFM3 actually did in the 9×9 grid world, one move every 1.5 seconds. Its thoughts are what the model wrote; "(thinking)" means the model was still reasoning when its reply was cut off.`;
@@ -416,6 +235,8 @@ seg("brainsel", "b", v => {
   if (v === "model" && !B.brainState.online && !B.brainState.loading) $("loadbox").style.display = "block";
 });
 $("loadgo").addEventListener("click", async () => {
+  // Inside the Android app the model is downloaded and run by the app itself, not by the browser.
+  if (window.ChidabasaApp && window.ChidabasaApp.openModelSetup) { window.ChidabasaApp.openModelSetup(); return; }
   $("loadgo").disabled = true;
   $("loadmsg2").textContent = "Starting…";
   try {
@@ -471,7 +292,7 @@ $("plant").addEventListener("click", () => {
 let lastT = performance.now();
 const focus = new THREE.Vector3();
 let thinking = false;
-camera.position.set(world.spawn.x + 18, S.height(world.spawn.x, world.spawn.z) + 14, world.spawn.z + 22);
+camera.position.set(world.spawn.x + 6, S.height(world.spawn.x, world.spawn.z) + 3.2, world.spawn.z + 8);
 controls.target.set(world.spawn.x, S.height(world.spawn.x, world.spawn.z) + 1, world.spawn.z);
 
 function frame() {
@@ -498,13 +319,13 @@ function frame() {
   jiva.rotation.y = agent.heading;
   const pose = !agent.alive ? "dead" : agent.inWell > 0 ? "well" : agent.sleeping ? "sleeping" :
     agent.action === "drinking" ? "drinking" : (agent.waiting || reflecting) ? "thinking" : "";
-  animateHuman(jiva, agent.speed * (speed > 0 ? 1 : 0), pose, real);
+  animateHuman(jiva, Math.min(6, agent.speed * speed), pose, real);
   ring.position.set(agent.x, gy + 0.08, agent.z);
 
   // berries and flames
   world.bushes.forEach((b, i) => (berries[i].visible = b.berries));
   const tt = performance.now() / 1000;
-  flames.forEach((f, i) => { f.children.forEach((c, k) => { if (k) c.scale.y = 0.85 + 0.25 * Math.sin(tt * 9 + k * 1.7 + i); }); });
+  L.shared.time.value = tt;
 
   if (speed > 0) tickReplay(real * Math.min(speed, 4));
 
@@ -521,10 +342,10 @@ function frame() {
   // nearest fire light
   let nf = null, nd = Infinity;
   world.fires.forEach(f => { const d = Math.hypot(f.x - controls.target.x, f.z - controls.target.z); if (d < nd) { nd = d; nf = f; } });
-  if (nf) { fireLight.position.set(nf.x, S.height(nf.x, nf.z) + 2.5, nf.z); fireLight.intensity = nd < 90 ? 40 + 15 * Math.sin(tt * 13) : 0; }
+  if (nf) { fires.light.position.set(nf.x, S.height(nf.x, nf.z) + 2.2, nf.z); fires.light.intensity = nd < 90 ? 55 + 18 * Math.sin(tt * 13) + 9 * Math.sin(tt * 31) : 0; }
 
-  updateSky(simT, controls.target);
-  water.material.color.setHSL(0.56, 0.55, 0.32 + 0.03 * Math.sin(tt * 0.8));
+  const sk = sky.update(simT, controls.target);
+  fireflies.update(controls.target, S.height(controls.target.x, controls.target.z), S.isNight(simT) ? 1 - sk.day : 0);
 
   hudTimer -= real;
   if (hudTimer <= 0) { hudTimer = 0.25; updateHUD(); }
@@ -532,17 +353,27 @@ function frame() {
   placeBubble($("bubble-r"), replay ? replay.body : jiva, replay ? replay.note : "", !!replay && (camMode === "replay" ||
     (replay && replay.body.position.distanceTo(controls.target) < 60)));
 
-  renderer.render(scene, camera);
+  if (post.composer) post.composer.render(); else renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
+// For screenshots and debugging: lets a test script move the camera and the clock.
+window.__chida = {
+  scene, camera, controls, jiva, world,
+  get agent() { return agent; },
+  setTime(t) { simT = t; },
+  setSpeed(v) { speed = v; },
+  setCam(m) { camMode = m; },
+  quality: L.QUALITY, no3d, height: S.height,
+};
 setMsg("Waking Jiva…");
 await buildReplay();
 await B.checkModel();
 if (!B.brainState.online) { brainMode = "rules"; [...$("brainsel").children].forEach(x => x.classList.toggle("on", x.dataset.b === "rules")); }
+else $("brainsel").querySelector('[data-b="model"]').textContent = B.MODEL.name.replace(/-GGUF$/i, "") + " mind";
 $("loading").remove();
 if (innerWidth < 640) { $("sheet").classList.add("min"); $("minbtn").textContent = "▴"; }
 if (no3d) banner("This browser can't draw 3D (no WebGL), so only Jiva's panels are shown. The world and its mind still run.", 6000);
-else if (B.brainState.online) banner("Jiva wakes. LFM3-1.7B on the server is its mind.", 3500);
+else if (B.brainState.online) banner(`Jiva wakes. ${B.MODEL.name}, running on this device, is its mind.`, 3500);
 else { banner("Jiva wakes. Rules drive it until LFM3 is loaded.", 3000); $("loadbox").style.display = "block"; }
 frame();
