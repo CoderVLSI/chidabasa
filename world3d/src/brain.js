@@ -57,7 +57,18 @@ export async function loadInBrowser(onProgress) {
       if (!/space|quota/i.test(String(e && e.message))) throw e;
       try { await w.exit(); } catch { /* nothing loaded */ }
       w = new Wllama({ default: WLLAMA_WASM });
-      await w.loadModelFromHF({ repo: MODEL.repo, file: MODEL.file }, { ...opts, useCache: false });
+      const url = `https://huggingface.co/${MODEL.repo}/resolve/main/${MODEL.file}`;
+      const r = await fetch(url);
+      if (!r.ok || !r.body) throw new Error("download failed: HTTP " + r.status);
+      const total = +r.headers.get("content-length") || 0, reader = r.body.getReader(), parts = [];
+      let loaded = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); loaded += value.length;
+        onProgress && onProgress(loaded, total);
+      }
+      await w.loadModel([new Blob(parts)], { n_ctx: 4096 });
     }
     wllama = w;
     brainState.kind = "browser";
