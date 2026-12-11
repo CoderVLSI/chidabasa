@@ -50,6 +50,7 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 
 async function session(name, viewport, q, shots) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 1 });
+  page.setDefaultTimeout(180000);   // software WebGL draws a frame every second or two
   page.on("console", m => log.push(`[${name}] ${m.type()}: ${m.text()}`));
   page.on("pageerror", e => log.push(`[${name}] PAGE ERROR: ${e.message}`));
   const t0 = Date.now();
