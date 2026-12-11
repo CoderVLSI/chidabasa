@@ -32,6 +32,19 @@ class CallRecord:
     seconds: float
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    raw: str = ""            # the reply before thinking text was removed
+    retried: bool = False    # True if the first try was cut off inside its thinking
+
+
+def strip_thinking(text: str) -> tuple[str, bool]:
+    """LFM3 sometimes writes <think>...</think> into the visible reply even with reasoning
+    off. Keep only what comes after the last </think>. Returns (clean, cut_off) where
+    cut_off means the reply opened a <think> block and never closed it."""
+    if "</think>" in text:
+        return text.rsplit("</think>", 1)[1].strip(), False
+    if text.lstrip().startswith("<think>"):
+        return "", True
+    return text.strip(), False
 
 
 @dataclass
@@ -42,11 +55,19 @@ class Backend:
     repeat_penalty: float = 1.1
     log: list = field(default_factory=list)
 
+    # when a reply is cut off inside its thinking, try once more with this many tokens
+    retry_tokens: int = 1024
+
     def chat(self, messages, temperature=0.1, max_tokens=160, seed=0) -> str:
         t0 = time.time()
-        reply, pt, ct = self._chat(messages, temperature, max_tokens, seed)
+        raw, pt, ct = self._chat(messages, temperature, max_tokens, seed)
+        reply, cut = strip_thinking(raw)
+        if cut and self.retry_tokens > max_tokens:
+            raw2, pt2, ct2 = self._chat(messages, temperature, self.retry_tokens, seed)
+            reply, _ = strip_thinking(raw2)
+            raw, pt, ct = raw + "\n[retry]\n" + raw2, pt + pt2, ct + ct2
         self.log.append(
-            CallRecord(messages, reply, temperature, seed, time.time() - t0, pt, ct)
+            CallRecord(messages, reply, temperature, seed, time.time() - t0, pt, ct, raw, cut)
         )
         return reply
 
@@ -55,6 +76,7 @@ class Backend:
 
     def stats(self) -> dict:
         n = len(self.log)
+        retried = sum(c.retried for c in self.log)
         secs = sum(c.seconds for c in self.log)
         ct = sum(c.completion_tokens for c in self.log)
         return {
@@ -62,6 +84,7 @@ class Backend:
             "seconds": round(secs, 1),
             "completion_tokens": ct,
             "tokens_per_second": round(ct / secs, 1) if secs else None,
+            "cut_off_in_thinking_and_retried": retried,
         }
 
 

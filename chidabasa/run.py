@@ -73,8 +73,9 @@ def agent_context(memory: Memory, body: dict) -> str:
         ("Lessons you wrote after earlier lives:\n" + "\n".join(f"- {x}" for x in memory.lessons))
         if memory.lessons else "",
         "What happened in your earlier lives:\n" + memory.lived_text(max_lives=10),
-        f"Your body right now: energy {body['energy']}/100, hydration {body['hydration']}/100, "
-        f"health {body['health']}/100.",
+        ("Where you remember seeing things (x, y): " + memory.places_text()) if memory.places_text() else "",
+        "You are between lives now and your body has been restored: "
+        f"energy {body['energy']}/100, hydration {body['hydration']}/100, health {body['health']}/100.",
     ] if p)
 
 
@@ -104,7 +105,7 @@ def stage2(args, backend):
     memory = Memory()
     lives(LLMAgent(backend, memory=memory, name="llm_embodied"), args.lives, "llm_embodied")
 
-    final_body = runs["llm_embodied"][-1]["outcome"]["final_body"]
+    final_body = GridWorld(**world_kw).body.as_dict()   # restored body for the interview
     ctx = agent_context(memory, final_body)
     print("[stage2] rerunning the probe battery with the embodied context", flush=True)
     battery = probes.run_battery(backend, context=ctx)

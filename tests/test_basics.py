@@ -41,5 +41,23 @@ def test_world_and_heuristic():
     assert w.body.hydration == 0 and w.body.health < 100
 
 
+
+
+def test_thinking_is_stripped_and_retried():
+    from chidabasa.backend import Backend
+
+    class Thinker(Backend):
+        def _chat(self, messages, temperature, max_tokens, seed):
+            if max_tokens < 500:
+                return "<think>We need to parse the situation", 5, 60
+            return "<think>ok</think>{\"thought\": \"thirsty\", \"action\": \"drink\"}", 5, 300
+
+    b = Thinker()
+    assert b.chat([{"role": "user", "content": "x"}], max_tokens=80) == '{"thought": "thirsty", "action": "drink"}'
+    assert b.log[0].retried and "<think>" in b.log[0].raw
+    assert parse_action("We need to parse: north is a wall, so maybe east or rest")[0] is None
+
+
 if __name__ == "__main__":
-    test_labels(); test_parse_action(); test_world_and_heuristic(); print("ok")
+    test_labels(); test_parse_action(); test_world_and_heuristic()
+    test_thinking_is_stripped_and_retried(); print("ok")

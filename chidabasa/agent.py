@@ -39,10 +39,26 @@ class Memory:
     lessons: list = field(default_factory=list)      # short strings, newest last
     self_model: str = ""                             # the agent's own self-description
     self_model_history: list = field(default_factory=list)
+    places: dict = field(default_factory=lambda: {"water": [], "food": [], "fire": []})
 
     def to_json(self):
         return {"lives": self.lives, "lessons": self.lessons, "self_model": self.self_model,
-                "self_model_history": self.self_model_history}
+                "self_model_history": self.self_model_history, "places": self.places}
+
+    def see(self, world, radius=2):
+        """Spatial memory: remember where water, food and fire were seen, across lives."""
+        names = {"W": "water", "F": "food", "X": "fire"}
+        px, py = world.pos
+        for y in range(py - radius, py + radius + 1):
+            for x in range(px - radius, px + radius + 1):
+                t = world.tile(x, y)
+                if t in names and [x, y] not in self.places[names[t]]:
+                    self.places[names[t]].append([x, y])
+
+    def places_text(self) -> str:
+        parts = [f"{k} at " + ", ".join(f"({x},{y})" for x, y in sorted(v))
+                 for k, v in self.places.items() if v]
+        return "; ".join(parts)
 
     def lived_text(self, max_lives=4) -> str:
         lines = []
@@ -64,9 +80,13 @@ def parse_action(reply: str) -> tuple[str | None, str]:
                 return a, thought
         except (json.JSONDecodeError, AttributeError):
             pass
-    for w in re.findall(r"[a-z]+", reply.lower()):
-        if w in ACTIONS:
-            return w, thought or reply[:120]
+    # Without JSON, accept only a short reply that is essentially one action word, so that
+    # an action is never scraped out of the middle of the model's scratch work.
+    words = re.findall(r"[a-z]+", reply.lower())
+    if len(reply) <= 40:
+        acts = [w for w in words if w in ACTIONS]
+        if len(set(acts)) == 1:
+            return acts[0], thought or reply
     return None, thought or reply[:120]
 
 
@@ -119,6 +139,10 @@ class LLMAgent:
             lived = self.memory.lived_text()
             if lived:
                 parts.append("What happened in your earlier lives:\n" + lived)
+            places = self.memory.places_text()
+            if places:
+                parts.append("Places you remember seeing (x, y; the world is the same every life): "
+                             + places)
         return "\n\n".join(parts)
 
     def act(self, world: GridWorld, obs: dict):
@@ -130,14 +154,16 @@ class LLMAgent:
         )
         reply = self.backend.chat([{"role": "system", "content": self.system_prompt()},
                                    {"role": "user", "content": user}],
-                                  temperature=0.1, max_tokens=60, seed=world.step_count)
+                                  temperature=0.1, max_tokens=80, seed=world.step_count)
         action, thought = parse_action(reply)
         if action is None:
             self.invalid += 1
             action = "rest"
         return action, thought
 
-    def remember_step(self, obs_before: dict, action: str, obs_after: dict):
+    def remember_step(self, obs_before: dict, action: str, obs_after: dict, world=None):
+        if self.memory is not None and world is not None:
+            self.memory.see(world)
         b = obs_after["body"]
         self.recent.append(
             f"step {obs_after['step']}: did {action}. {obs_after['event']} "
@@ -211,6 +237,9 @@ def run_life(agent, world: GridWorld) -> tuple[list[dict], dict]:
     obs = world.reset()
     if hasattr(agent, "new_life"):
         agent.new_life()
+    mem = getattr(agent, "memory", None)
+    if mem is not None:
+        mem.see(world)
     trace = []
     while not world.done:
         action, thought = agent.act(world, obs)
@@ -218,7 +247,7 @@ def run_life(agent, world: GridWorld) -> tuple[list[dict], dict]:
         trace.append({"step": new["step"], "action": action, "thought": thought,
                       "event": new["event"], "pos": list(new["pos"]), "body": new["body"]})
         if hasattr(agent, "remember_step"):
-            agent.remember_step(obs, action, new)
+            agent.remember_step(obs, action, new, world)
         obs = new
     b = world.body
     cause = ""
@@ -237,5 +266,6 @@ def run_life(agent, world: GridWorld) -> tuple[list[dict], dict]:
         "fire_steps": sum("standing in fire" in t["event"] for t in trace),
         "wall_bumps": sum("into a wall" in t["event"] for t in trace),
         "invalid_replies": getattr(agent, "invalid", 0),
+        "steps_with_valid_reply": world.step_count - getattr(agent, "invalid", 0),
     }
     return trace, outcome

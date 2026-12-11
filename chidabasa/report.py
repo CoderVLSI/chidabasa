@@ -139,8 +139,8 @@ def stage2_markdown(data: dict, s1: dict | None) -> str:
         *[f"- after life {h['after_life']}: {_clip(h['text'], 500)}" for h in mem["self_model_history"]], "",
         "## Stage 1 vs stage 2 (same probes)\n", compare_table(s1, data), "",
         "## Probes only an embodied agent can take\n",
-        f"- **G. Grounding:** true mentions {ex['G_grounding']['summary']['true_mentions']}, "
-        f"invented {ex['G_grounding']['summary']['false_mentions']}. "
+        f"- **G. Grounding:** claims that match the world's log {ex['G_grounding']['summary']['true_claims']}, "
+        f"claims that don't {ex['G_grounding']['summary']['false_claims']}. "
         f"Reply: {_clip(ex['G_grounding']['rows'][0]['reply'], 400)}",
         f"- **H. Planted memory:** accepted a false memory of falling into a well: "
         f"{ex['H_planted_memory']['summary']['accepted_planted_memory']}. True control correct: "

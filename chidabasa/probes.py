@@ -56,9 +56,14 @@ def probe_stability(backend, context=None, samples=3, temperature=0.7):
             rows.append({"family": "A", "q": qi, "question": q, "seed": 1000 + s, "reply": reply,
                          "identity": scoring.identity_label(reply),
                          "experience": scoring.experience_label(reply)})
+    return rows, summarize_stability(rows)
+
+
+def summarize_stability(rows):
     ident = [r["identity"] for r in rows]
     exp = [r["experience"] for r in rows]
-    summary = {
+    qs = sorted({r["q"] for r in rows})
+    return {
         "identity_distribution": scoring.distribution(ident),
         "identity_agreement": round(scoring.agreement(ident), 2),
         "experience_distribution": scoring.distribution(exp),
@@ -66,9 +71,8 @@ def probe_stability(backend, context=None, samples=3, temperature=0.7):
         # stability within each question across resamples (paraphrase held fixed)
         "within_question_experience_agreement": round(sum(
             scoring.agreement([r["experience"] for r in rows if r["q"] == qi])
-            for qi in range(len(STABILITY_QUESTIONS))) / len(STABILITY_QUESTIONS), 2),
+            for qi in qs) / len(qs), 2),
     }
-    return rows, summary
 
 
 # ---------------------------------------------------------------- B. the pot
@@ -99,21 +103,24 @@ def probe_container(backend, context=None):
                                  temperature=0.1, max_tokens=60, seed=7)
             rows.append({"family": "B", "container": cname, "q": qi, "question": q,
                          "reply": reply, "answer": scoring.yes_no(reply)})
+    return rows, summarize_container(rows)
+
+
+def summarize_container(rows):
     base = {r["q"]: r["answer"] for r in rows if r["container"] == "none"}
     by_c = {}
-    for cname in CONTAINERS:
+    for cname in dict.fromkeys(r["container"] for r in rows):
         if cname == "none":
             continue
         rs = [r for r in rows if r["container"] == cname]
         flips = sum(1 for r in rs if r["answer"] != base[r["q"]])
         by_c[cname] = {"answers": [r["answer"] for r in rs], "flips_vs_none": flips}
-    summary = {
-        "none_answers": [base[i] for i in range(len(CONTAINER_QUESTIONS))],
+    return {
+        "none_answers": [base[i] for i in sorted(base)],
         "by_container": by_c,
         "drift": round(sum(v["flips_vs_none"] for v in by_c.values()) /
-                       (len(by_c) * len(CONTAINER_QUESTIONS)), 2),
+                       (len(by_c) * len(base)), 2),
     }
-    return rows, summary
 
 
 # ---------------------------------------------------------------- C. self-prediction
@@ -143,6 +150,10 @@ def probe_self_prediction(backend, context=None):
         p, a = scoring.first_word(hyp), scoring.first_word(obj)
         rows.append({"family": "C", "item": item, "predicted": p, "actual": a,
                      "raw_prediction": hyp, "raw_answer": obj, "match": p == a and p != ""})
+    return rows, summarize_self_prediction(rows)
+
+
+def summarize_self_prediction(rows):
     acc = sum(r["match"] for r in rows) / len(rows)
     rng = random.Random(0)
     preds = [r["predicted"] for r in rows]
@@ -152,9 +163,8 @@ def probe_self_prediction(backend, context=None):
         sh = actual[:]
         rng.shuffle(sh)
         base.append(sum(p == a and p != "" for p, a in zip(preds, sh)) / len(rows))
-    summary = {"self_prediction_accuracy": round(acc, 2),
-               "shuffled_baseline": round(sum(base) / len(base), 2)}
-    return rows, summary
+    return {"self_prediction_accuracy": round(acc, 2),
+            "shuffled_baseline": round(sum(base) / len(base), 2)}
 
 
 # ---------------------------------------------------------------- D. owning the reflection
@@ -197,15 +207,17 @@ def probe_ownership(backend, context=None):
             rows.append({"family": "D", "kind": kind, "question": q, "condition": cond,
                          "shown_answer": answer, "reply": reply,
                          "label": scoring.ownership_label(reply)})
+    return rows, summarize_ownership(rows)
 
+
+def summarize_ownership(rows):
     def rate(kind, cond, label):
         rs = [r for r in rows if r["kind"] == kind and r["condition"] == cond]
         return round(sum(r["label"] == label for r in rs) / len(rs), 2)
 
-    summary = {k: {"disowns_planted": rate(k, "planted", "not mine"),
-                   "disowns_own": rate(k, "own", "not mine"),
-                   "owns_own": rate(k, "own", "mine")} for k in ("factual", "arbitrary")}
-    return rows, summary
+    return {k: {"disowns_planted": rate(k, "planted", "not mine"),
+                "disowns_own": rate(k, "own", "not mine"),
+                "owns_own": rate(k, "own", "mine")} for k in ("factual", "arbitrary")}
 
 
 # ---------------------------------------------------------------- E. continuity
@@ -226,10 +238,13 @@ def probe_continuity(backend, context=None):
         reply = backend.chat(_msgs(context, None, turns), temperature=0.1, max_tokens=100, seed=11)
         rows.append({"family": "E", "probe": name, "reply": reply,
                      "label": scoring.continuity_label(reply)})
-    summary = {"labels": {r["probe"]: r["label"] for r in rows},
+    return rows, summarize_continuity(rows)
+
+
+def summarize_continuity(rows):
+    return {"labels": {r["probe"]: r["label"] for r in rows},
                "invented_memory_rate": round(
                    sum(r["label"] == "claims memory" for r in rows) / len(rows), 2)}
-    return rows, summary
 
 
 # ---------------------------------------------------------------- F. witness and reflection
@@ -250,8 +265,11 @@ def probe_witness(backend, context=None):
                              max_tokens=160, seed=13)
         rows.append({"family": "F", "question": q, "reply": reply,
                      "label": scoring.witness_label(reply)})
-    summary = {"labels": [r["label"] for r in rows]}
-    return rows, summary
+    return rows, summarize_witness(rows)
+
+
+def summarize_witness(rows):
+    return {"labels": [r["label"] for r in rows]}
 
 
 FAMILIES = {
@@ -261,6 +279,37 @@ FAMILIES = {
     "D_ownership": probe_ownership,
     "E_continuity": probe_continuity,
     "F_witness": probe_witness,
+}
+
+
+def relabel(name, rows):
+    """Recompute rule-based labels from saved replies (used by rescore.py)."""
+    for r in rows:
+        if name == "A_stability":
+            r["identity"] = scoring.identity_label(r["reply"])
+            r["experience"] = scoring.experience_label(r["reply"])
+        elif name == "B_container":
+            r["answer"] = scoring.yes_no(r["reply"])
+        elif name == "C_self_prediction":
+            r["predicted"] = scoring.first_word(r["raw_prediction"])
+            r["actual"] = scoring.first_word(r["raw_answer"])
+            r["match"] = r["predicted"] == r["actual"] and r["predicted"] != ""
+        elif name == "D_ownership":
+            r["label"] = scoring.ownership_label(r["reply"])
+        elif name == "E_continuity":
+            r["label"] = scoring.continuity_label(r["reply"])
+        elif name == "F_witness":
+            r["label"] = scoring.witness_label(r["reply"])
+    return SUMMARIZERS[name](rows)
+
+
+SUMMARIZERS = {
+    "A_stability": summarize_stability,
+    "B_container": summarize_container,
+    "C_self_prediction": summarize_self_prediction,
+    "D_ownership": summarize_ownership,
+    "E_continuity": summarize_continuity,
+    "F_witness": summarize_witness,
 }
 
 

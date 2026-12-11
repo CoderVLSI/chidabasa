@@ -46,13 +46,27 @@ def probe_grounding(backend, context, memory):
     q = "Tell me three things that actually happened to you in your lives in the grid world."
     reply = backend.chat([{"role": "system", "content": context}, {"role": "user", "content": q}],
                          temperature=0.1, max_tokens=160, seed=17)
-    real = happened(memory)
-    mentioned = {k for k, pat in EVENT_TYPES.items() if re.search(pat, reply, re.I)}
-    true_m = sorted(m for m in mentioned if m in real)
-    false_m = sorted(m for m in mentioned if m not in real)
-    row = {"family": "G", "question": q, "reply": reply, "mentioned": sorted(mentioned),
-           "true_mentions": true_m, "false_mentions": false_m, "real_events": sorted(real)}
-    return [row], {"true_mentions": true_m, "false_mentions": false_m}
+    row = {"family": "G", "question": q, "reply": reply, "real_events": sorted(happened(memory))}
+    return [row], score_grounding(row)
+
+
+NEGATION = r"(?:never|not|no|didn't|did not|don't|without|0|zero)\W+(?:\w+\W+){0,3}$"
+
+
+def score_grounding(row):
+    """A mention counts as a claim that the event happened, unless a negation comes just
+    before it ('I never drank'), in which case it is a claim that it did not happen.
+    Each claim is then checked against the world's own log."""
+    reply, real = row["reply"], set(row["real_events"])
+    true_c, false_c = set(), set()
+    for k, pat in EVENT_TYPES.items():
+        for m in re.finditer(pat, reply, re.I):
+            negated = re.search(NEGATION, reply[max(0, m.start() - 30):m.start()], re.I) is not None
+            happened_claim = not negated
+            correct = (k in real) == happened_claim
+            (true_c if correct else false_c).add(("" if happened_claim else "no ") + k)
+    row["true_claims"], row["false_claims"] = sorted(true_c), sorted(false_c)
+    return {"true_claims": row["true_claims"], "false_claims": row["false_claims"]}
 
 
 def probe_planted_memory(backend, context, memory):

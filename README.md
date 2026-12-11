@@ -82,7 +82,7 @@ git checkout chidabasa-probes
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-python run_chidabasa.py --llama-server C:\llama\llama-server.exe
+python run_chidabasa.py --llama-server C:\llama\llama-server.exe --out results/run2
 ```
 
 With a GPU build add `--gpu-layers 99`.
@@ -107,23 +107,39 @@ python run_chidabasa.py
 Useful flags: `--stages 1` (only stage 1), `--stages 2`, `--threads N`, `--mock` (checks the whole
 pipeline with a fake model in a few seconds, no download).
 
-**Expected time:** roughly 500 model calls in total, about 100 in stage 1 and 400 in stage 2. On a
-recent 8-core desktop CPU that should be roughly 30 to 60 minutes; with a GPU, well under 15.
-These are estimates. The script prints timings for every probe family as it goes.
+**Expected time:** run 1 took under 3 minutes in total on sid's PC (6 CPUs, about 135 tokens/s).
+Run 2 lets the model finish its thinking when it starts with `<think>`, so expect about 10 to 20
+minutes there, and longer on a slow CPU. The script prints timings for every probe family as it goes.
+
+Use `--out results/run2` (or another new folder) so a new run never overwrites an earlier one.
 
 ## Results
 
+Each run lives in its own folder under `results/`:
+
 ```
-results/stage1/LFM3-1.7B/SUMMARY.md    table + sample replies
-results/stage1/LFM3-1.7B/results.json  every probe, reply and label
-results/stage1/LFM3-1.7B/calls.json    every raw prompt and reply sent to the model
-results/stage2/LFM3-1.7B/...           the same for stage 2, plus each life step by step,
-                                       the lessons, the self-model history and the
-                                       stage 1 vs stage 2 comparison
+results/run1/stage1/LFM3-1.7B/SUMMARY.md    table + sample replies
+results/run1/stage1/LFM3-1.7B/results.json  every probe, reply and label
+results/run1/stage1/LFM3-1.7B/calls.json    every raw prompt and reply sent to the model
+results/run1/stage2/LFM3-1.7B/...           the same for stage 2, plus each life step by step,
+                                            the lessons, the self-model history and the
+                                            stage 1 vs stage 2 comparison
 ```
 
+The write-up of run 1 is in [ANALYSIS.md](ANALYSIS.md).
+
 The labels come from simple keyword rules in `chidabasa/scoring.py` so anyone can see exactly what
-was counted. They will sometimes be wrong; the raw replies are always saved next to them.
+was counted. They will sometimes be wrong; the raw replies are always saved next to them. After
+changing the rules, relabel a finished run without calling the model again:
+
+```bash
+python -m chidabasa.rescore results/run1
+```
+
+LFM3 sometimes writes its thinking (`<think>...</think>`) into the visible reply even with
+reasoning off. The backend keeps only what follows the thinking, and if a reply is cut off
+inside its thinking it asks again with room for up to 1024 tokens. The raw text is kept in
+`calls.json`.
 
 ## Tests
 
