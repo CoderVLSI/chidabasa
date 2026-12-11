@@ -69,6 +69,21 @@
     #top h1 { width: 100%; }
   }
 </style>
+<script>
+  // Show load problems on screen instead of a page that never finishes loading.
+  (function () {
+    function show(msg) {
+      var el = document.getElementById("loadmsg");
+      if (el) el.textContent = "Something went wrong: " + msg;
+    }
+    window.addEventListener("error", function (e) { show(e.message || String(e)); });
+    window.addEventListener("unhandledrejection", function (e) { show((e.reason && e.reason.message) || String(e.reason)); });
+    setTimeout(function () {
+      var el = document.getElementById("loadmsg");
+      if (el && document.getElementById("loading")) el.textContent += " (still loading; this page needs WebGL 2, so a very old browser may not show it)";
+    }, 20000);
+  })();
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",

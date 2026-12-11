@@ -5,7 +5,7 @@ colorFrom: indigo
 colorTo: yellow
 sdk: static
 pinned: false
-short_description: A 3D world where LFM3-1.7B lives as Jiva, with a body and memory
+short_description: LFM3-1.7B lives as Jiva in a 3D world
 ---
 
 # Chidabasa: a reflected self in a 3D world

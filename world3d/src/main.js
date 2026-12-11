@@ -11,7 +11,13 @@ const setMsg = m => { const el = $("loadmsg"); if (el) el.textContent = m; };
 
 // ------------------------------------------------------------------ renderer, scene, camera
 const canvas = $("c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+} catch (e) {
+  setMsg("This browser could not start 3D graphics (WebGL): " + (e.message || e));
+  throw e;
+}
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
