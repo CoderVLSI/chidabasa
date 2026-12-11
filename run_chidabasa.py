@@ -52,9 +52,12 @@ def get_model(models_dir: str) -> str:
 
 
 def start_llama_server(exe: str, model: str, port: int, threads: int | None, gpu_layers: int,
-                       ctx: int, log_path: str):
+                       ctx: int, log_path: str, reasoning: str = "off"):
+    # LFM3 is a reasoning model and recent llama-server builds turn thinking on by default.
+    # With the probes' small max_tokens the whole budget then goes to hidden thinking and the
+    # visible reply comes back empty, so thinking is off unless asked for.
     cmd = [exe, "-m", model, "--port", str(port), "--host", "127.0.0.1", "-c", str(ctx),
-           "-ngl", str(gpu_layers), "--jinja"]
+           "-ngl", str(gpu_layers), "--jinja", "--reasoning", reasoning]
     if threads:
         cmd += ["-t", str(threads)]
     print("starting:", " ".join(cmd), flush=True)
@@ -90,6 +93,9 @@ def main():
     ap.add_argument("--server", help="URL of an already running llama-server")
     ap.add_argument("--gpu-layers", type=int, default=0,
                     help="layers to put on the GPU when starting llama-server (99 = all; needs a GPU build)")
+    ap.add_argument("--reasoning", choices=["off", "on", "auto"], default="off",
+                    help="llama-server thinking mode when this script starts it (default off: with "
+                         "thinking on, short replies come back empty)")
     ap.add_argument("--port", type=int, default=8089)
     ap.add_argument("--threads", type=int, default=None)
     ap.add_argument("--ctx", type=int, default=4096)
@@ -118,7 +124,8 @@ def main():
                     os.makedirs(args.models_dir, exist_ok=True)
                     proc, url = start_llama_server(args.llama_server, model, args.port, args.threads,
                                                    args.gpu_layers, args.ctx,
-                                                   os.path.join(args.models_dir, "llama-server.log"))
+                                                   os.path.join(args.models_dir, "llama-server.log"),
+                                                   args.reasoning)
                     backend = ServerBackend(url, name=name)
                 else:
                     backend = LlamaCppBackend(model, name=name, n_ctx=args.ctx, n_threads=args.threads)

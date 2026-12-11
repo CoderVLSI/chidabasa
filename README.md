@@ -90,9 +90,11 @@ With a GPU build add `--gpu-layers 99`.
 **B. An already running `llama-server`**
 
 ```bash
-llama-server -m models/LFM3-1.7B-Q4_K_M.gguf --port 8080 --jinja -c 4096
+llama-server -m models/LFM3-1.7B-Q4_K_M.gguf --port 8080 --jinja -c 4096 --reasoning off
 python run_chidabasa.py --server http://127.0.0.1:8080
 ```
+
+Keep `--reasoning off`. LFM3 thinks before answering, and recent llama-server builds turn thinking on by default. With the probes' short replies (max_tokens 120 to 160), all the tokens then go to hidden thinking and the visible reply is empty. A run with `b13171` came back with 86 of 95 stage 1 replies empty, and in stage 2 the agent made no valid move. Option A passes `--reasoning off` for you; use `--reasoning on` there to try thinking anyway.
 
 **C. In-process with llama-cpp-python** (on Windows this compiles llama.cpp, so it needs Visual
 Studio Build Tools and CMake)
