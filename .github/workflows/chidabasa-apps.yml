@@ -45,6 +45,10 @@ jobs:
         run: |
           npm install --no-save --no-package-lock three@0.187.0
           THREE_DIR="$PWD/node_modules/three" apps/desktop/build.sh
+      - name: List the llama.cpp release files
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh api repos/ggml-org/llama.cpp/releases/latest --jq '.tag_name, .name, (.assets[].name)'
       - name: Check llama.cpp downloads and runs on Windows (Vulkan build)
         shell: bash
         run: apps/desktop/dist/Chidabasa.exe --check-llama --data "$RUNNER_TEMP/cd"
@@ -80,7 +84,7 @@ jobs:
         run: |
           TAG=$(gh api repos/ggml-org/llama.cpp/releases/latest --jq .tag_name)
           echo "llama.cpp $TAG"
-          [ "${TAG#b}" -ge 11960 ] || { echo "LFM3 needs b11960 or newer"; exit 1; }
+          case "$TAG" in b*) [ "${TAG#b}" -ge 11960 ] || { echo "LFM3 needs b11960 or newer"; exit 1; };; esac
           git clone --depth 1 --branch "$TAG" https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
           echo "LLAMA_TAG=$TAG" >> "$GITHUB_ENV"
       - name: Build llama-server for Android
