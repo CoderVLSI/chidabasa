@@ -381,7 +381,7 @@ function tuftGeometry() {
   const blades = [];
   for (let k = 0; k < 3; k++) {
     const b = new THREE.BufferGeometry();
-    const w = 0.07, h = 0.55 + k * 0.12;
+    const w = 0.055, h = 0.3 + k * 0.08;
     b.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-w, 0, 0, w, 0, 0, w * 0.4, h * 0.55, 0.04, -w * 0.4, h * 0.55, 0.04, 0, h, 0.12]), 3));
     b.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4]);
     b.rotateY(k * Math.PI / 3 + 0.3).translate((k - 1) * 0.06, 0, (k % 2) * 0.05);
@@ -389,7 +389,7 @@ function tuftGeometry() {
     const col = new Float32Array(nb.attributes.position.count * 3);
     for (let i = 0; i < nb.attributes.position.count; i++) {
       const y = nb.attributes.position.getY(i) / h, kk = 0.45 + 0.55 * y;
-      col.set([0.36 * kk, 0.62 * kk, 0.22 * kk], i * 3);
+      col.set([0.27 * kk, 0.5 * kk, 0.16 * kk], i * 3);
     }
     nb.setAttribute("color", new THREE.BufferAttribute(col, 3));
     blades.push(nb);
@@ -427,12 +427,12 @@ export function makeNature(scene, world) {
       if (h < 1.3 || h > 21 || S.slope(x, z) > 0.55) continue;
       // grass grows in patches
       if (fbm2(x * 0.03, z * 0.03) < 0.32 + rand() * 0.15) continue;
-      spots.push({ x, z, h, s: 0.7 + rand() * 0.8, r: rand() * 6.3 });
+      spots.push({ x, z, h, s: 0.6 + rand() * 0.6, r: rand() * 6.3 });
       if (flowers.length < F && rand() < 0.06) flowers.push({ x: x + 0.3, z: z - 0.2, h, c: Math.floor(rand() * 4) });
     }
     const grassMat = addWind(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), 0.05, 0.12);
     instanced(scene, tuftGeometry(), grassMat, spots, (p, o) => { o.position.set(p.x, p.h - 0.03, p.z); o.scale.set(p.s, p.s * (0.8 + hash2(p.x, p.z) * 0.6), p.s); o.rotation.set(0, p.r, 0); },
-      { shadow: false, colors: (p, c) => { const a = fbm2(p.x * 0.02, p.z * 0.02), b = hash2(p.x, p.z); c.setRGB(0.75 + 0.45 * a, 0.8 + 0.3 * b, 0.7 + 0.2 * a); } });
+      { shadow: false, colors: (p, c) => { const a = fbm2(p.x * 0.02, p.z * 0.02), b = hash2(p.x, p.z); c.setRGB(0.8 + 0.35 * a, 0.85 + 0.2 * b, 0.75 + 0.15 * a); } });
     const petal = mergeGeometries([
       tint(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 3).translate(0, 0.175, 0), 0x3e7a2a),
       tint(new THREE.IcosahedronGeometry(0.07, 0).scale(1, 0.45, 1).translate(0, 0.37, 0), 0xffffff),

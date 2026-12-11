@@ -56,7 +56,11 @@ async function session(name, viewport, q, shots) {
   await page.goto(`http://127.0.0.1:${port}/index.html?q=${q}`);
   await page.waitForFunction(() => window.__chida && !document.getElementById("loading"), null, { timeout: 180000 });
   log.push(`[${name}] ready in ${((Date.now() - t0) / 1000).toFixed(1)} s, quality ${await page.evaluate(() => window.__chida.quality)}, no3d ${await page.evaluate(() => window.__chida.no3d)}`);
-  await page.evaluate(() => { document.getElementById("banner").style.display = "none"; });
+  // clean pictures: hide the panels over the world (the last picture keeps them, to show the app)
+  await page.evaluate(() => {
+    for (const id of ["banner", "loadbox"]) document.getElementById(id).style.display = "none";
+    document.getElementById("sheet").classList.add("min");
+  });
   for (const [file, setup, wait = 2500] of shots) {
     await page.evaluate(setup);
     await page.waitForTimeout(wait);
@@ -81,22 +85,23 @@ const nearFire = (t) => `(() => {
   const C = window.__chida; C.setCam("free"); C.setTime(${t}); C.setSpeed(0);
   const f = C.world.fires[0], y = C.height(f.x, f.z);
   C.controls.target.set(f.x, y + 1, f.z);
-  C.camera.position.set(f.x + 8, y + 4, f.z + 8);
+  C.camera.position.set(f.x + 5, y + 6.5, f.z + 5);
   C.controls.update();
 })()`;
 
 await session("pc", { width: 1280, height: 720 }, "high", [
-  ["01-jiva-closeup-morning.png", nearJiva(2.2, 0.4, 2.6, 20, "C.setSpeed(0);"), 3000],
-  ["02-jiva-walking-noon.png", nearJiva(-3.5, 0.8, 3.0, 48, "C.setSpeed(1);"), 2200],
+  ["01-jiva-closeup-morning.png", nearJiva(1.3, 0.25, 1.9, 20, "C.setSpeed(0);"), 3000],
+  ["02-jiva-walking-noon.png", nearJiva(-2.6, 0.5, 2.4, 48, "C.setSpeed(1);"), 2200],
   ["03-valley-wide-noon.png", nearJiva(60, 45, 70, 50, "C.setSpeed(0);"), 3000],
-  ["04-golden-hour.png", nearJiva(12, 4, 16, 96), 3000],
-  ["05-sunset.png", nearJiva(20, 6, -18, 104), 3000],
+  ["04-golden-hour.png", nearJiva(9, 3, 12, 96), 3000],
+  ["05-sunset.png", nearJiva(16, 5, -14, 104), 3000],
   ["06-fire-at-night.png", nearFire(150), 3000],
   ["07-night-valley.png", nearJiva(40, 25, 40, 150), 3000],
   ["08-replay-plaza.png", `(() => { const C = window.__chida; C.setTime(48); C.setSpeed(1); C.setCam("replay"); })()`, 6000],
+  ["09-with-panels.png", `(() => { document.getElementById("sheet").classList.remove("min"); const C = window.__chida; C.setCam("jiva"); C.setTime(60); })()`, 4000],
 ]);
 await session("phone", { width: 412, height: 860 }, "low", [
-  ["09-phone-low-quality.png", nearJiva(5, 2, 7, 40, "C.setSpeed(1);"), 3000],
+  ["10-phone-low-quality.png", nearJiva(4, 1.6, 5.5, 40, "C.setSpeed(1);"), 3000],
 ]);
 await browser.close();
 srv.close();
