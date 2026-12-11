@@ -34,13 +34,12 @@ controls.minDistance = 2.5;
 controls.maxDistance = 420;
 controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
-const post = await L.setupRenderer(renderer, scene, camera, no3d);
+await L.setupRenderer(renderer, scene, camera, no3d);
 let fires = null;
 addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
-  post.resize(innerWidth, innerHeight);
   if (fires) fires.resize();
 });
 
@@ -353,7 +352,7 @@ function frame() {
   placeBubble($("bubble-r"), replay ? replay.body : jiva, replay ? replay.note : "", !!replay && (camMode === "replay" ||
     (replay && replay.body.position.distanceTo(controls.target) < 60)));
 
-  if (post.composer) post.composer.render(); else renderer.render(scene, camera);
+  renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 

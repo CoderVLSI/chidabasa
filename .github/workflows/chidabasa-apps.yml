@@ -16,6 +16,8 @@ jobs:
   screenshots:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write   # to publish the pictures on the chidabasa-shots branch for the pull request
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +32,15 @@ jobs:
         run: node tools/shots.mjs /tmp/web shots
       - uses: actions/upload-artifact@v4
         with: { name: world-screenshots, path: shots }
+      - name: Publish the pictures on the chidabasa-shots branch
+        run: |
+          cd shots
+          git init -q -b chidabasa-shots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          printf '# Chidabasa world screenshots\n\nTaken by CI in headless Chrome (software WebGL) from %s.\n' "${GITHUB_SHA::7}" > README.md
+          git add -A && git commit -qm "Screenshots of the 3D world at ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" chidabasa-shots
 
   windows-exe:
     runs-on: windows-latest

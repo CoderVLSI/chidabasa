@@ -86,7 +86,7 @@ function addWind(mat, from, strength, instanced = true) {
   return mat;
 }
 
-// ------------------------------------------------------------------ renderer + post effects
+// ------------------------------------------------------------------ renderer
 export async function setupRenderer(renderer, scene, camera, no3d) {
   const out = { composer: null, bloom: null, resize() {} };
   if (no3d) return out;
@@ -95,28 +95,13 @@ export async function setupRenderer(renderer, scene, camera, no3d) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.9;
-  if (!HI) return out;
-  try {
-    const { EffectComposer } = await import("three/addons/postprocessing/EffectComposer.js");
-    const { RenderPass } = await import("three/addons/postprocessing/RenderPass.js");
-    const { UnrealBloomPass } = await import("three/addons/postprocessing/UnrealBloomPass.js");
-    const { OutputPass } = await import("three/addons/postprocessing/OutputPass.js");
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.32, 0.55, 0.92);
-    composer.addPass(bloom);
-    composer.addPass(new OutputPass());
-    out.composer = composer; out.bloom = bloom;
-    out.resize = (w, h) => composer.setSize(w, h);
-  } catch (e) {
-    console.warn("No post effects:", e);
-  }
   return out;
 }
 
 // ------------------------------------------------------------------ sky, sun, moon, stars, light
 export function makeSky(scene, renderer, no3d) {
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4d5b38, 0.6);
+  const DAY_SKYC = new THREE.Color(0xcfe3ff), NIGHT_SKYC = new THREE.Color(0x5a74b8);
   const sun = new THREE.DirectionalLight(0xfff0d6, 2.4);
   sun.castShadow = true;
   sun.shadow.mapSize.set(HI ? 2048 : 1024, HI ? 2048 : 1024);
@@ -180,7 +165,7 @@ export function makeSky(scene, renderer, no3d) {
     return p;
   })();
 
-  const NIGHT = new THREE.Color(0x070c1a), DAY_FOG = new THREE.Color(0xbcd4e6), DUSK_FOG = new THREE.Color(0xe0a27a);
+  const NIGHT = new THREE.Color(0x0d1630), DAY_FOG = new THREE.Color(0xbcd4e6), DUSK_FOG = new THREE.Color(0xe0a27a);
   const sunDir = new THREE.Vector3(), fogC = new THREE.Color();
 
   function update(t, focus) {
@@ -202,16 +187,17 @@ export function makeSky(scene, renderer, no3d) {
     const dusk = Math.max(0, 1 - Math.abs(sy) * 4.5) * (sy > -0.25 ? 1 : 0);
     sun.intensity = 2.6 * day;
     sun.color.setHSL(0.1, 0.55 * dusk + 0.2, 0.75 + 0.15 * day);
-    moon.intensity = 0.45 * (1 - day);
-    hemi.intensity = 0.12 + 0.55 * day;
+    moon.intensity = 1.1 * (1 - day);
+    hemi.intensity = 0.35 + 0.4 * day;
+    hemi.color.copy(NIGHT_SKYC).lerp(DAY_SKYC, day);
     stars.material.uniforms.uOpacity.value = Math.max(0, 1 - day * 1.6);
     // Under the horizon the sky shader goes black; keep a deep blue night instead.
     sky.visible = sy > -0.32;
     scene.background = NIGHT;
     fogC.copy(NIGHT).lerp(DAY_FOG, day).lerp(DUSK_FOG, dusk * 0.5);
     scene.fog.color.copy(fogC);
-    renderer.toneMappingExposure = 0.42 + 0.33 * day;
-    scene.environmentIntensity = 0.15 + 0.7 * day;
+    renderer.toneMappingExposure = 0.62 + 0.2 * day;
+    scene.environmentIntensity = 0.06 + 0.24 * day;
 
     // Re-render the sky reflections when the sun has moved enough to notice.
     if (pmrem && Math.abs(d - lastEnvSun) > 0.006) {

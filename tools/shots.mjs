@@ -24,7 +24,12 @@ function stats(buf) {
     n++;
   }
   const avg = b => b.slice(0, 3).map(v => Math.round(v / b[3])).join(",");
-  return `top ${avg(bands[0])} | middle ${avg(bands[1])} | bottom ${avg(bands[2])} | near-black ${(100 * dark / n).toFixed(0)}% | colours ${colours.size}`;
+  // the centre of the picture, where the camera looks (Jiva or the fire)
+  const c = [0, 0, 0, 0];
+  for (let y = Math.floor(h * 0.4); y < h * 0.6; y++) for (let x = Math.floor(w * 0.4); x < w * 0.6; x++) {
+    const i = (y * w + x) * 4; c[0] += data[i]; c[1] += data[i + 1]; c[2] += data[i + 2]; c[3]++;
+  }
+  return `centre ${avg(c)} | top ${avg(bands[0])} | middle ${avg(bands[1])} | bottom ${avg(bands[2])} | near-black ${(100 * dark / n).toFixed(0)}% | colours ${colours.size}`;
 }
 
 const [root, out] = process.argv.slice(2);
@@ -85,7 +90,7 @@ await session("pc", { width: 1280, height: 720 }, "high", [
   ["02-jiva-walking-noon.png", nearJiva(-3.5, 0.8, 3.0, 48, "C.setSpeed(1);"), 2200],
   ["03-valley-wide-noon.png", nearJiva(60, 45, 70, 50, "C.setSpeed(0);"), 3000],
   ["04-golden-hour.png", nearJiva(12, 4, 16, 96), 3000],
-  ["05-sunset.png", nearJiva(20, 6, -18, 113), 3000],
+  ["05-sunset.png", nearJiva(20, 6, -18, 104), 3000],
   ["06-fire-at-night.png", nearFire(150), 3000],
   ["07-night-valley.png", nearJiva(40, 25, 40, 150), 3000],
   ["08-replay-plaza.png", `(() => { const C = window.__chida; C.setTime(48); C.setSpeed(1); C.setCam("replay"); })()`, 6000],
