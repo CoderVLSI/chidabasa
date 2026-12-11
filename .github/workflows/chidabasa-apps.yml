@@ -62,7 +62,14 @@ jobs:
         run: gh api 'repos/ggml-org/llama.cpp/releases?per_page=8' --jq '.[] | "\(.tag_name) draft=\(.draft) pre=\(.prerelease) assets=\(.assets|length) \([.assets[].name | select(test("win"))] | join(" "))"'
       - name: Check llama.cpp downloads and runs on Windows (Vulkan build)
         shell: bash
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
         run: apps/desktop/dist/Chidabasa.exe --check-llama --data "$RUNNER_TEMP/cd"
+      - name: Check the fallback release works too (CUDA build, as for an NVIDIA RTX card)
+        continue-on-error: true   # this machine has no NVIDIA GPU
+        shell: bash
+        run: |
+          # no token and a bad API address: the launcher must fall back to the pinned release
+          apps/desktop/dist/Chidabasa.exe --check-llama --backend cuda --data "$RUNNER_TEMP/cd-cuda" --releases-url https://api.github.com/repos/ggml-org/llama.cpp/releases-does-not-exist || exit 1
       - name: Check llama-server has the options the apps use
         shell: bash
         run: |

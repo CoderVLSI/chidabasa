@@ -54,6 +54,7 @@ func main() {
 		setupOnly = flag.Bool("setup-only", false, "download what is missing, check llama-server runs, then exit")
 		checkLlm  = flag.Bool("check-llama", false, "only get llama.cpp and check that llama-server runs, then exit")
 	)
+	flag.StringVar(&releasesURL, "releases-url", releasesURL, "where to list llama.cpp releases (for testing)")
 	flag.Parse()
 	fmt.Println("Chidabasa: Jiva's world with a Liquid AI mind")
 	fmt.Println("Data folder:", *dataDir)

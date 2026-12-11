@@ -231,7 +231,11 @@ seg("speed", "s", v => (speed = +v));
 seg("cam", "c", v => { camMode = v; if (v === "replay" && replay) controls.target.copy(replay.center); });
 seg("brainsel", "b", v => {
   brainMode = v;
-  if (v === "model" && !B.brainState.online && !B.brainState.loading) $("loadbox").style.display = "block";
+  if (v === "model" && !B.brainState.online && !B.brainState.loading) {
+    // In the Android app the app itself downloads and runs the model.
+    if (window.ChidabasaApp && window.ChidabasaApp.openModelSetup) window.ChidabasaApp.openModelSetup();
+    else $("loadbox").style.display = "block";
+  }
 });
 $("loadgo").addEventListener("click", async () => {
   // Inside the Android app the model is downloaded and run by the app itself, not by the browser.
@@ -374,5 +378,6 @@ $("loading").remove();
 if (innerWidth < 640) { $("sheet").classList.add("min"); $("minbtn").textContent = "▴"; }
 if (no3d) banner("This browser can't draw 3D (no WebGL), so only Jiva's panels are shown. The world and its mind still run.", 6000);
 else if (B.brainState.online) banner(`Jiva wakes. ${B.MODEL.name}, running on this device, is its mind.`, 3500);
+else if (window.ChidabasaApp) banner("Jiva wakes. Rules drive it. Tap \"LFM3 mind\" to download a model in the app.", 4000);
 else { banner("Jiva wakes. Rules drive it until LFM3 is loaded.", 3000); $("loadbox").style.display = "block"; }
 frame();

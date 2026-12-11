@@ -19,6 +19,8 @@ import (
 	"strings"
 )
 
+var releasesURL = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30"
+
 // LFM3 needs a llama.cpp from build b11960 (2026) or newer.
 const minLlamaBuild = 11960
 
@@ -48,24 +50,26 @@ func findOrInstallLlama(ctx context.Context, dir, backend string) (string, error
 	fmt.Println("\nGetting llama.cpp (the program that runs the model) from its official GitHub releases…")
 	// The newest release that has a build for this computer. (Some releases carry no programs,
 	// only a version note, so "latest" alone is not enough.)
-	req, _ := http.NewRequestWithContext(ctx, "GET", "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", releasesURL, nil)
 	req.Header.Set("User-Agent", "chidabasa-launcher")
 	req.Header.Set("Accept", "application/vnd.github+json")
-	r, err := http.DefaultClient.Do(req)
+	if tok := os.Getenv("GITHUB_TOKEN"); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	var rel ghRelease
+	var picks []ghAsset
+	rels, err := fetchReleases(req)
+	if err == nil {
+		rel, picks, err = pickRelease(rels, runtime.GOOS, runtime.GOARCH, backend)
+	}
 	if err != nil {
-		return "", err
-	}
-	defer r.Body.Close()
-	if r.StatusCode != 200 {
-		return "", fmt.Errorf("GitHub answered %s", r.Status)
-	}
-	var rels []ghRelease
-	if err := json.NewDecoder(r.Body).Decode(&rels); err != nil {
-		return "", err
-	}
-	rel, picks, err := pickRelease(rels, runtime.GOOS, runtime.GOARCH, backend)
-	if err != nil {
-		return "", err
+		// GitHub limits how often one address may ask; fall back to a release we know works.
+		fb, ok := pinnedRelease(runtime.GOOS, runtime.GOARCH, backend)
+		if !ok {
+			return "", err
+		}
+		fmt.Printf("Could not list llama.cpp releases (%v); using %s.\n", err, fb.Tag)
+		rel, picks = fb, fb.Assets
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -90,6 +94,43 @@ func findOrInstallLlama(ctx context.Context, dir, backend string) (string, error
 	}
 	// DLLs (Windows) and .so files sit next to llama-server in the release, so run it from there.
 	return p, nil
+}
+
+func fetchReleases(req *http.Request) ([]ghRelease, error) {
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return nil, fmt.Errorf("GitHub answered %s", r.Status)
+	}
+	var rels []ghRelease
+	err = json.NewDecoder(r.Body).Decode(&rels)
+	return rels, err
+}
+
+// pinnedRelease is llama.cpp b13171 (December 2026), checked with LFM3 on Windows by this
+// project's CI. Used only when GitHub won't list releases.
+func pinnedRelease(goos, goarch, backend string) (ghRelease, bool) {
+	if goos != "windows" || goarch != "amd64" {
+		return ghRelease{}, false
+	}
+	const tag = "b13171"
+	base := "https://github.com/ggml-org/llama.cpp/releases/download/" + tag + "/"
+	names := map[string][]string{
+		"vulkan": {"llama-b13171-bin-win-vulkan-x64.zip"},
+		"cpu":    {"llama-b13171-bin-win-cpu-x64.zip"},
+		"cuda":   {"llama-b13171-bin-win-cuda-13.5-x64.zip", "cudart-llama-bin-win-cuda-13.5-x64.zip"},
+	}[backend]
+	if names == nil {
+		return ghRelease{}, false
+	}
+	rel := ghRelease{Tag: tag}
+	for _, n := range names {
+		rel.Assets = append(rel.Assets, ghAsset{Name: n, URL: base + n})
+	}
+	return rel, true
 }
 
 // pickRelease returns the newest release with a suitable build, skipping drafts and builds
